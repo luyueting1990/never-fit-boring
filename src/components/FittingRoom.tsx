@@ -6,7 +6,7 @@ import {
   ProfileInput, Stretch, Unit, fmt, fromInches, normalizeGarment, normalizeProfile, round,
 } from "@/lib/measure";
 import { Band, fitReport, FitReport } from "@/lib/fit";
-import { applyExtracted, extractFromText } from "@/lib/extract";
+import { applyExtracted, extractFromText, guessCategory } from "@/lib/extract";
 import { SavedPiece, loadSaved, newId, referenceFor, storeSaved, titleFrom } from "@/lib/saved";
 
 const PROFILE_KEY = "nfb.profile.v1";
@@ -108,21 +108,27 @@ export default function FittingRoom() {
   const [found, setFound] = useState<string[] | null>(null);
   const [loaded, setLoaded] = useState(false);
   const [saved, setSaved] = useState<SavedPiece[]>([]);
+  const [profileOpen, setProfileOpen] = useState(true);
   const [currentId, setCurrentId] = useState<string | null>(null);
   const [sourceUrl, setSourceUrl] = useState<string | null>(null);
 
+  /* eslint-disable react-hooks/set-state-in-effect -- one-time hydration from browser storage */
   useEffect(() => {
     try {
       const raw = localStorage.getItem(PROFILE_KEY);
       // Hydrate from localStorage after mount (avoids SSR mismatch). Moves to Supabase later.
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      if (raw) setProfile({ ...emptyProfile, ...JSON.parse(raw) });
+      if (raw) {
+        const p = { ...emptyProfile, ...JSON.parse(raw) } as ProfileInput;
+        setProfile(p);
+        if (p.bust || p.waist || p.hips) setProfileOpen(false);
+      }
       setSaved(loadSaved());
       const t = localStorage.getItem(THEME_KEY) as ThemeId | null;
       if (t && THEMES.some((x) => x.id === t)) setTheme(t);
     } catch {}
     setLoaded(true);
   }, []);
+  /* eslint-enable react-hooks/set-state-in-effect */
   useEffect(() => {
     if (!loaded) return;
     try { localStorage.setItem(PROFILE_KEY, JSON.stringify(profile)); } catch {}
@@ -201,6 +207,61 @@ export default function FittingRoom() {
     setFound(e.found);
   };
 
+  const fetchListing = async (url: string): Promise<{ title?: string; text: string } | null> => {
+    try {
+      const res = await fetch("/api/listing", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ url }),
+      });
+      const data = await res.json();
+      return res.ok && data.text ? { title: data.title, text: data.text } : null;
+    } catch {
+      return null;
+    }
+  };
+
+  // ---- Optional: clothes the shopper owns and likes the fit of ----
+  const [fitPaste, setFitPaste] = useState("");
+  const [fitBusy, setFitBusy] = useState(false);
+  const [fitMsg, setFitMsg] = useState<string | null>(null);
+  const fitIsLink = /^https?:\/\/\S+$/i.test(fitPaste.trim());
+
+  const addFitPiece = async () => {
+    const input = fitPaste.trim();
+    if (!input) return;
+    setFitMsg(null);
+    setFitBusy(true);
+    const page = fitIsLink ? await fetchListing(input) : { title: undefined, text: input };
+    setFitBusy(false);
+    if (!page) {
+      setFitMsg("That shop doesn't let us read its pages. Paste the item's description with its measurements instead.");
+      return;
+    }
+    const e = extractFromText(page.text);
+    if (!Object.keys(e.girth).length && !Object.keys(e.linear).length) {
+      setFitMsg("No measurements found for this piece. Paste a description that lists them, or measure it flat at home.");
+      return;
+    }
+    const title = page.title ?? titleFrom(page.text);
+    const category = guessCategory(`${title}\n${page.text}`) ?? "top";
+    const g = applyExtracted({ ...emptyGarment, category }, e);
+    const piece: SavedPiece = {
+      id: newId(),
+      title,
+      url: fitIsLink ? input : undefined,
+      savedAt: new Date().toISOString(),
+      garment: g,
+      report: fitReport(normalizeGarment(g), normalizeProfile(profile)),
+      fitsMe: true,
+    };
+    updateSaved((list) => [piece, ...list]);
+    setFitPaste("");
+    setFitMsg(`Added "${title}" as a ${category} that fits you.`);
+  };
+  const setPieceCategory = (id: string, category: Category) =>
+    updateSaved((list) => list.map((p) => (p.id === id ? { ...p, garment: { ...p.garment, category } } : p)));
+
   const runExtract = async () => {
     setBlocked(false);
     setCurrentId(null);
@@ -208,21 +269,11 @@ export default function FittingRoom() {
     if (!isLink) { setListingTitle(null); applyText(paste); return; }
     setBusy(true);
     setFound(null);
-    try {
-      const res = await fetch("/api/listing", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ url: paste.trim() }),
-      });
-      const data = await res.json();
-      if (!res.ok || !data.text) { setBlocked(true); setListingTitle(null); return; }
-      setListingTitle(data.title ?? null);
-      applyText(data.text);
-    } catch {
-      setBlocked(true);
-    } finally {
-      setBusy(false);
-    }
+    const data = await fetchListing(paste.trim());
+    setBusy(false);
+    if (!data) { setBlocked(true); setListingTitle(null); return; }
+    setListingTitle(data.title ?? null);
+    applyText(data.text);
   };
 
   const u = profile.unit;
@@ -244,7 +295,7 @@ export default function FittingRoom() {
       <main className="mx-auto flex w-full max-w-[1184px] flex-wrap gap-14 px-6 py-12 sm:px-12">
         {/* ---------- Left: you + the piece ---------- */}
         <section className="min-w-0 flex-[1_1_380px]">
-          <details open={!hasBody} className="border-y border-line py-4">
+          <details open={profileOpen} onToggle={(e) => setProfileOpen(e.currentTarget.open)} className="border-y border-line py-4">
             <summary className="flex cursor-pointer list-none items-center justify-between">
               <span className="eyebrow">Your measurements</span>
               <span className="text-[13px] text-soft">{hasBody ? `${bodyLine} ${u} · ${profile.preference}` : "Add yours"}</span>
@@ -262,6 +313,53 @@ export default function FittingRoom() {
                 <Options label="Fit preference" value={profile.preference} options={PREFS} onChange={(preference) => setProfile({ ...profile, preference })} />
               </div>
               <p className="text-[12px] text-muted">Body measurements, all the way around. Saved only in this browser.</p>
+
+              <div className="border-t border-line pt-4">
+                <div className="flex items-baseline justify-between gap-3">
+                  <span className="text-[14px] text-fg">Clothes that fit you</span>
+                  <span className="text-[12px] text-muted">optional</span>
+                </div>
+                <p className="mt-1 text-[13px] text-soft">
+                  Add a few pieces you bought and love the fit of. New listings get compared against them — the most accurate check.
+                </p>
+                <label className="mt-3 block">
+                  <span className="sr-only">Link or description of a piece that fits you</span>
+                  <textarea
+                    className="field h-20 text-[14px]"
+                    placeholder="Paste its product link — or its description with measurements"
+                    value={fitPaste}
+                    onChange={(e) => { setFitPaste(e.target.value); setFitMsg(null); }}
+                  />
+                </label>
+                <button type="button" className="btn-line mt-2" onClick={addFitPiece} disabled={!fitPaste.trim() || fitBusy}>
+                  {fitBusy ? "Reading…" : "Add piece"}
+                </button>
+                {fitMsg && <p className="mt-2 text-[13px] text-soft">{fitMsg}</p>}
+                {saved.some((p) => p.fitsMe) && (
+                  <ul className="mt-3 divide-y divide-line">
+                    {saved.filter((p) => p.fitsMe).map((p) => (
+                      <li key={p.id} className="flex items-center justify-between gap-3 py-2">
+                        <span className="min-w-0 truncate text-[14px]">{p.title}</span>
+                        <span className="flex shrink-0 items-center gap-3">
+                          <label>
+                            <span className="sr-only">Type of {p.title}</span>
+                            <select
+                              className="bg-transparent text-[12px] uppercase tracking-[0.08em] text-muted"
+                              value={p.garment.category}
+                              onChange={(e) => setPieceCategory(p.id, e.target.value as Category)}
+                            >
+                              {CATEGORIES.map((c) => <option key={c} value={c} className="bg-bg text-fg">{c}</option>)}
+                            </select>
+                          </label>
+                          <button type="button" onClick={() => removePiece(p.id)} className="text-[12px] uppercase tracking-[0.1em] text-muted hover:text-alert">
+                            Remove
+                          </button>
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
             </div>
           </details>
 

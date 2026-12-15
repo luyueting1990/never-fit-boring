@@ -161,3 +161,13 @@ test("fit report compares with model when garment measurements are missing", () 
   assert.ok(bust.note.includes("snugger"));
   assert.ok(r.model!.summary.includes("XS"));
 });
+
+import { guessCategory } from "../src/lib/extract";
+
+test("guess garment type from title", () => {
+  assert.equal(guessCategory("Vintage Levi's 501 jeans, high rise"), "pants");
+  assert.equal(guessCategory("80s silk blouse with lace collar"), "top");
+  assert.equal(guessCategory("Wool blazer, shirt not included"), "outerwear");
+  assert.equal(guessCategory("Floral midi dress"), "dress");
+  assert.equal(guessCategory("Mystery item"), undefined);
+});

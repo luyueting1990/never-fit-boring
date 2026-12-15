@@ -161,3 +161,22 @@ export function applyExtracted(g: GarmentInput, e: Extracted): GarmentInput {
     linear: { ...g.linear, ...e.linear },
   };
 }
+
+/** Guess the garment type from a listing title/description. Undefined when unclear. */
+export function guessCategory(text: string): GarmentInput["category"] | undefined {
+  const t = text.toLowerCase();
+  const rules: [GarmentInput["category"], RegExp][] = [
+    ["dress", /\b(dress|gown|jumpsuit|romper|playsuit|frock|sundress|slip dress)\b/],
+    ["outerwear", /\b(jacket|coat|blazer|trench|parka|bomber|cardigan coat|overcoat|puffer|gilet)\b/],
+    ["pants", /\b(jeans|pants|trousers|slacks|denim|chinos|joggers|leggings|shorts|culottes|501s?)\b/],
+    ["skirt", /\b(skirt|skort)\b/],
+    ["top", /\b(blouse|shirt|tee|t-shirt|top|tank|cami|sweater|jumper|knit|cardigan|vest|bodysuit|corset|turtleneck|polo|hoodie|sweatshirt)\b/],
+  ];
+  // Prefer the earliest match in the text (the title usually comes first).
+  let best: { cat: GarmentInput["category"]; at: number } | undefined;
+  for (const [cat, re] of rules) {
+    const m = re.exec(t);
+    if (m && (!best || m.index < best.at)) best = { cat, at: m.index };
+  }
+  return best?.cat;
+}
