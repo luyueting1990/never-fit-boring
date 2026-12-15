@@ -171,3 +171,12 @@ test("guess garment type from title", () => {
   assert.equal(guessCategory("Floral midi dress"), "dress");
   assert.equal(guessCategory("Mystery item"), undefined);
 });
+
+import { mergePieces } from "../src/lib/cloud";
+
+test("merge local and account pieces", () => {
+  const mk = (id: string, savedAt: string) => ({ id, savedAt, title: id, garment: { category: "top", stretch: "none", unit: "in", girth: {}, linear: {} }, report: {} as never, fitsMe: false }) as const;
+  const { merged, toUpload } = mergePieces([mk("a", "2026-12-01"), mk("b", "2026-12-03")], [mk("b", "2026-12-03"), mk("c", "2026-12-02")] as never);
+  assert.deepEqual(merged.map((p) => p.id), ["b", "c", "a"]);
+  assert.deepEqual(toUpload.map((p) => p.id), ["a"]);
+});

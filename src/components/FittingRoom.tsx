@@ -8,6 +8,10 @@ import {
 import { Band, fitReport, FitReport } from "@/lib/fit";
 import { applyExtracted, extractFromText, guessCategory } from "@/lib/extract";
 import { SavedPiece, loadSaved, newId, referenceFor, storeSaved, titleFrom } from "@/lib/saved";
+import type { User } from "@supabase/supabase-js";
+import { supabase } from "@/lib/supabase";
+import { deletePieceCloud, loadCloud, mergePieces, saveProfileCloud, upsertPiecesCloud } from "@/lib/cloud";
+import Account from "@/components/Account";
 
 const PROFILE_KEY = "nfb.profile.v1";
 const THEME_KEY = "nfb.theme";
@@ -109,6 +113,9 @@ export default function FittingRoom() {
   const [loaded, setLoaded] = useState(false);
   const [saved, setSaved] = useState<SavedPiece[]>([]);
   const [profileOpen, setProfileOpen] = useState(true);
+  const [user, setUser] = useState<User | null>(null);
+  const [syncing, setSyncing] = useState(false);
+  const [cloudReady, setCloudReady] = useState(false);
   const [currentId, setCurrentId] = useState<string | null>(null);
   const [sourceUrl, setSourceUrl] = useState<string | null>(null);
 
@@ -133,6 +140,58 @@ export default function FittingRoom() {
     if (!loaded) return;
     try { localStorage.setItem(PROFILE_KEY, JSON.stringify(profile)); } catch {}
   }, [profile, loaded]);
+
+  // ---- Account: follow sign-in state ----
+  useEffect(() => {
+    const sb = supabase();
+    if (!sb) return;
+    sb.auth.getSession().then(({ data }) => setUser(data.session?.user ?? null));
+    const { data } = sb.auth.onAuthStateChange((_e, session) => setUser(session?.user ?? null));
+    return () => data.subscription.unsubscribe();
+  }, []);
+
+  /* eslint-disable react-hooks/set-state-in-effect, react-hooks/exhaustive-deps -- sync runs once per sign-in */
+  // On sign-in: pull the account's profile and pieces, and upload anything only saved on this device.
+  useEffect(() => {
+    if (!loaded) return;
+    if (!user) { setCloudReady(false); return; }
+    let cancelled = false;
+    (async () => {
+      setSyncing(true);
+      try {
+        const cloud = await loadCloud(user.id);
+        if (cancelled || !cloud) return;
+        const localProfile = profile;
+        const hasLocalBody = !!(localProfile.bust || localProfile.waist || localProfile.hips);
+        if (cloud.profile) {
+          setProfile({ ...emptyProfile, ...cloud.profile });
+          if (cloud.profile.bust || cloud.profile.waist || cloud.profile.hips) setProfileOpen(false);
+        } else if (hasLocalBody) {
+          await saveProfileCloud(user.id, localProfile, theme);
+        }
+        if (cloud.theme && THEMES.some((t) => t.id === cloud.theme)) setTheme(cloud.theme as ThemeId);
+        const { merged, toUpload } = mergePieces(loadSaved(), cloud.pieces);
+        await upsertPiecesCloud(toUpload);
+        if (cancelled) return;
+        setSaved(merged);
+        storeSaved(merged);
+        setCloudReady(true);
+      } catch (err) {
+        console.error("Sync failed", err);
+      } finally {
+        if (!cancelled) setSyncing(false);
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [user?.id, loaded]);
+  /* eslint-enable react-hooks/set-state-in-effect, react-hooks/exhaustive-deps */
+
+  // Save profile + theme to the account (debounced) once synced.
+  useEffect(() => {
+    if (!user || !cloudReady) return;
+    const t = setTimeout(() => { saveProfileCloud(user.id, profile, theme).catch((e) => console.error(e)); }, 800);
+    return () => clearTimeout(t);
+  }, [profile, theme, user, cloudReady]);
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
     if (!loaded) return;
@@ -147,7 +206,19 @@ export default function FittingRoom() {
   const current = saved.find((p) => p.id === currentId);
 
   const updateSaved = (fn: (list: SavedPiece[]) => SavedPiece[]) =>
-    setSaved((list) => { const next = fn(list); storeSaved(next); return next; });
+    setSaved((list) => {
+      const next = fn(list);
+      storeSaved(next);
+      if (user && cloudReady) {
+        // Push only what changed: new/edited pieces up, removed pieces deleted.
+        const before = new Map(list.map((p) => [p.id, p]));
+        const changed = next.filter((p) => before.get(p.id) !== p);
+        const removed = list.filter((p) => !next.some((n) => n.id === p.id));
+        upsertPiecesCloud(changed).catch((e) => console.error(e));
+        removed.forEach((p) => deletePieceCloud(p.id).catch((e) => console.error(e)));
+      }
+      return next;
+    });
 
   const savePiece = () => {
     if (current) {
@@ -289,7 +360,10 @@ export default function FittingRoom() {
     <div className="flex min-h-full flex-col">
       <header className="flex flex-wrap items-center justify-between gap-4 border-b border-line px-6 py-5 sm:px-12">
         <div className="font-display text-[20px] tracking-[0.18em]">NEVER FIT BORING</div>
-        <ThemePicker theme={theme} onChange={setTheme} />
+        <div className="flex flex-wrap items-center gap-6">
+          <ThemePicker theme={theme} onChange={setTheme} />
+          <Account user={user} syncing={syncing} />
+        </div>
       </header>
 
       <main className="mx-auto flex w-full max-w-[1184px] flex-wrap gap-14 px-6 py-12 sm:px-12">
@@ -312,7 +386,7 @@ export default function FittingRoom() {
                 <div className="mb-2 text-[13px] text-muted">I like my clothes</div>
                 <Options label="Fit preference" value={profile.preference} options={PREFS} onChange={(preference) => setProfile({ ...profile, preference })} />
               </div>
-              <p className="text-[12px] text-muted">Body measurements, all the way around. Saved only in this browser.</p>
+              <p className="text-[12px] text-muted">Body measurements, all the way around. {user ? "Saved to your account." : "Saved in this browser — sign in to keep them everywhere."}</p>
 
               <div className="border-t border-line pt-4">
                 <div className="flex items-baseline justify-between gap-3">
