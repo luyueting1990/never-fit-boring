@@ -1,7 +1,7 @@
 // Deterministic fit engine. No AI here: every number in the report is computed
 // from measurements the shopper confirmed, and every gap is stated as a gap.
 
-import { compareToChart, compareUsualSize, STANDARD_BODY } from "./sizechart";
+import { compareToChart, compareUsualSize, STANDARD_BODY, standardChart } from "./sizechart";
 import {
   Category, Garment, GirthField, LINEAR_FIELDS, LinearField, Profile, Stretch, round,
 } from "./measure";
@@ -279,15 +279,21 @@ export function fitReport(g: Garment, input: Profile): FitReport {
     confidence = "medium"; // shoulders remain unknown for tops
   }
 
+  const body = { chest: p.body.chest, waist: p.body.waist, hips: p.body.hips };
+  const realBody = estimated.length < 3; // at least one measurement the shopper typed in
   const chart = g.sizeChart
-    ? { ...compareToChart({ chest: p.body.chest, waist: p.body.waist, hips: p.body.hips }, g.sizeChart, g.tagSize), tag: g.tagSize?.raw }
-    : g.tagSize
-      ? { lines: [], summary: `The item is size ${g.tagSize.raw}${g.tagSize.letter && g.tagSize.letter !== g.tagSize.value ? ` (about ${g.tagSize.letter})` : ""}. No size chart or measurements to compare with.`, tag: g.tagSize.raw }
-      : undefined;
+    ? { ...compareToChart(body, g.sizeChart, g.tagSize), tag: g.tagSize?.raw }
+    : g.tagSize?.letter && realBody
+      ? { ...compareToChart(body, standardChart(), { ...g.tagSize, value: g.tagSize.letter }), tag: g.tagSize.raw, standard: true }
+      : g.tagSize
+        ? { lines: [], summary: `The item is size ${g.tagSize.raw}${g.tagSize.letter && g.tagSize.letter !== g.tagSize.value ? ` (about ${g.tagSize.letter})` : ""}.`, tag: g.tagSize.raw }
+        : undefined;
   if (verdict === "not-enough-info" && chart?.lines.length) {
     headline = "No garment measurements, so this compares you with the shop's size chart.";
   }
-  if (chart?.lines.length) unknowns.push("A size chart shows the body each size is made for, not this piece's own measurements — vintage sizing can differ.");
+  if (chart?.lines.length) unknowns.push(chart.standard
+    ? "The shop gives only a size label, so this uses a standard modern size chart. Vintage and brand sizing can run differently."
+    : "A size chart shows the body each size is made for, not this piece's own measurements — vintage sizing can differ.");
   const model = compareToModel(g, p);
   if (verdict === "not-enough-info" && model?.comparisons.length && !chart?.lines.length) {
     headline = "No garment measurements, so this compares you with the model in the photos.";
@@ -335,7 +341,7 @@ export function reportTitle(r: FitReport): { title: string; tone: Tone; sub?: st
     const [title, tone]: [string, Tone] = has("small") ? ["Likely too small.", "alert"] : has("big") ? ["Likely loose.", "warn"]
       : has("edge") ? ["Close fit.", "warn"] : ["Should fit.", "accent"];
     const size = c.tag ? `Size ${c.tag}` : "This size";
-    const best = c.best && c.row && c.best !== c.row.size ? ` · you're ${c.best} in their chart` : "";
+    const best = c.best && c.row && c.best !== c.row.size ? ` · you're ${c.best} ${c.standard ? "on a standard chart" : "in their chart"}` : "";
     return { title, tone, sub: `${size}${best}`, cells };
   }
 
@@ -353,6 +359,7 @@ export function reportTitle(r: FitReport): { title: string; tone: Tone; sub?: st
     const a = Math.abs(r.usual.steps);
     return { title: r.usual.title, tone: a === 0 ? "accent" : a === 1 ? "warn" : "alert", sub: `Size ${r.usual.item}`, cells: [] };
   }
+  if (r.chart?.tag) return { title: `Size ${r.chart.tag}.`, tone: "muted", sub: "Add your size or measurements at the top to compare.", cells: [] };
   return { title: "No sizes found.", tone: "muted", sub: "Add measurements under Edit.", cells: [] };
 }
 

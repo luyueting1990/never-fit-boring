@@ -108,6 +108,7 @@ export function parseTagSize(text: string): TagSize | undefined {
 }
 
 export interface ChartComparison {
+  standard?: boolean; // compared with a standard chart because the shop gave only a size
   row?: SizeChartRow;
   best?: string; // the chart size that fits the shopper best
   lines: { zone: ChartZone; you: number; range: Range; note: string; tone: "in" | "edge" | "small" | "big" }[];
@@ -225,4 +226,16 @@ export const SIZE_OPTIONS: Record<SizeSystem, string[]> = {
 export function usualToLetter(system: SizeSystem, value: string): string | undefined {
   if (system === "Letter") return value;
   return TO_LETTER[system === "EU" ? "EU" : system]?.[value];
+}
+
+/** A standard modern chart (±1 in around typical measurements) for items that only give a size label. */
+export function standardChart(): SizeChart {
+  return {
+    rows: Object.entries(STANDARD_BODY).map(([size, b]) => ({
+      size,
+      chest: [b.chest - 1, b.chest + 1] as Range,
+      waist: [b.waist - 1, b.waist + 1] as Range,
+      hips: [b.hips - 1, b.hips + 1] as Range,
+    })),
+  };
 }

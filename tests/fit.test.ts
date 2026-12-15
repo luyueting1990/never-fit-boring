@@ -266,3 +266,13 @@ test("sizes in eBay-style titles", () => {
   assert.equal(parseTagSize("cute top, fits like a medium")?.value, "M");
   assert.equal(parseTagSize("silk blouse, excellent condition"), undefined);
 });
+
+test("size label only (eBay 'Size: S') → compare with a standard chart", () => {
+  const e = extractFromText("Skater Dress | eBay\nCondition: New with tags\nSize: S\nQuantity: 1");
+  assert.equal(e.tagSize?.value, "S");
+  const g = normalizeGarment({ category: "dress", stretch: "none", unit: "in", girth: e.girth, linear: e.linear, tagSize: e.tagSize });
+  const r = fitReport(g, normalizeProfile({ unit: "in", preference: "regular", bust: 32, waist: 24 }));
+  assert.equal(r.chart?.standard, true);
+  assert.equal(r.chart?.best, "XS");
+  assert.ok(r.unknowns.some((u) => u.includes("standard modern size chart")));
+});
