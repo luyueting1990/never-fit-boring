@@ -103,6 +103,7 @@ export interface ProfileInput {
   waist?: number;
   hips?: number;
   preference: FitPreference;
+  usualSize?: string; // letter size they usually wear: "S"
   favorite?: GarmentInput; // optional: a garment that fits them well
 }
 
@@ -110,6 +111,7 @@ export interface Profile {
   height?: number;
   body: Partial<Record<GirthField, number>>; // chest = bust
   preference: FitPreference;
+  usualSize?: string;
   favorite?: Garment;
 }
 
@@ -124,6 +126,7 @@ export function normalizeProfile(p: ProfileInput): Profile {
     height: pos(p.height),
     body,
     preference: p.preference,
+    usualSize: p.usualSize,
     favorite: p.favorite ? normalizeGarment(p.favorite) : undefined,
   };
 }

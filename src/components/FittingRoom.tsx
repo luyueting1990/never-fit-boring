@@ -5,7 +5,7 @@ import {
   Category, FitPreference, GarmentInput, GIRTH_FIELDS, GirthField, GirthKind, LINEAR_FIELDS, LinearField,
   ProfileInput, Stretch, Unit, fmt, fromInches, normalizeGarment, normalizeProfile, round,
 } from "@/lib/measure";
-import { Band, fitReport, FitReport } from "@/lib/fit";
+import { fitReport, reportTitle } from "@/lib/fit";
 import { applyExtracted, extractFromText, guessCategory } from "@/lib/extract";
 import { SavedPiece, loadSaved, newId, referenceFor, storeSaved, titleFrom } from "@/lib/saved";
 import type { User } from "@supabase/supabase-js";
@@ -41,29 +41,8 @@ const FIELDS_BY_CATEGORY: Record<Category, { girth: GirthField[]; linear: Linear
 };
 const STRETCHES: Stretch[] = ["none", "slight", "moderate", "high"];
 const PREFS: FitPreference[] = ["fitted", "regular", "relaxed"];
+const SIZES = ["XS", "S", "M", "L", "XL", "XXL"] as const;
 
-const BAND_WORD: Record<Band, string> = {
-  "too-small": "too small",
-  "stretch-fit": "stretch fit",
-  "very-snug": "very snug",
-  fitted: "fitted",
-  relaxed: "relaxed",
-  oversized: "loose",
-};
-const BAND_TONE: Record<Band, string> = {
-  "too-small": "text-alert",
-  "stretch-fit": "text-warn",
-  "very-snug": "text-warn",
-  fitted: "text-accent",
-  relaxed: "text-accent",
-  oversized: "text-soft",
-};
-const VERDICT: Record<FitReport["verdict"], { title: string; tone: string }> = {
-  "likely-fits": { title: "Likely fits.", tone: "text-accent" },
-  "may-be-tight": { title: "May be tight.", tone: "text-warn" },
-  "likely-too-small": { title: "Likely too small.", tone: "text-alert" },
-  "not-enough-info": { title: "Not enough to go on.", tone: "text-muted" },
-};
 
 function num(s: string): number | undefined {
   if (s.trim() === "") return undefined;
@@ -359,13 +338,9 @@ export default function FittingRoom() {
 
   const u = profile.unit;
   const hasBody = !!(profile.bust || profile.waist || profile.hips);
-  const chartOnly = report.verdict === "not-enough-info" && !!report.chart?.lines.length;
-  const modelOnly = report.verdict === "not-enough-info" && !!report.model?.comparisons.length;
-  const chartTone = report.chart?.lines.some((l) => l.tone === "small") ? "text-alert" : report.chart?.lines.some((l) => l.tone === "edge") ? "text-warn" : "text-accent";
-  const v = chartOnly
-    ? { title: "Compared with the size chart.", tone: chartTone }
-    : modelOnly ? { title: "Compared with the model.", tone: "text-accent" } : VERDICT[report.verdict];
-  const anyEase = report.zones.some((z) => z.ease !== undefined);
+  const head = reportTitle(report);
+  const TONE_CLASS = { accent: "text-accent", warn: "text-warn", alert: "text-alert", muted: "text-muted" } as const;
+  const v = { title: head.title, tone: TONE_CLASS[head.tone] };
   const hasPiece = Object.keys(garment.girth).length + Object.keys(garment.linear).length > 0 || !!garment.model || !!garment.sizeChart || !!garment.tagSize;
   const showPiece = manual || found !== null || !!currentId;
   const fields = FIELDS_BY_CATEGORY[garment.category];
@@ -398,7 +373,7 @@ export default function FittingRoom() {
           <details open={profileOpen} onToggle={(e) => setProfileOpen(e.currentTarget.open)} className="border-y border-line py-4">
             <summary className="flex cursor-pointer list-none items-center justify-between">
               <span className="eyebrow">Your measurements</span>
-              <span className="text-[13px] text-soft">{hasBody ? `${bodyLine} ${u} · ${profile.preference}` : "Add yours"}</span>
+              <span className="text-[13px] text-soft">{hasBody || profile.usualSize ? [hasBody ? `${bodyLine} ${u}` : null, profile.usualSize ? `usually ${profile.usualSize}` : null, profile.preference].filter(Boolean).join(" · ") : "Add yours"}</span>
             </summary>
             <div className="mt-4 space-y-4">
               <Options label="Units" value={profile.unit} options={["in", "cm"] as const} onChange={(unit) => setProfile({ ...profile, unit })} />
@@ -411,6 +386,15 @@ export default function FittingRoom() {
               <div>
                 <div className="mb-2 text-[13px] text-muted">I like my clothes</div>
                 <Options label="Fit preference" value={profile.preference} options={PREFS} onChange={(preference) => setProfile({ ...profile, preference })} />
+              </div>
+              <div>
+                <div className="mb-2 text-[13px] text-muted">Size I usually wear</div>
+                <Options
+                  label="Usual size"
+                  value={profile.usualSize ?? ""}
+                  options={SIZES}
+                  onChange={(usualSize) => setProfile({ ...profile, usualSize: profile.usualSize === usualSize ? undefined : usualSize })}
+                />
               </div>
               <p className="text-[12px] text-muted">Body measurements, all the way around. {user ? "Saved to your account." : "Saved in this browser — sign in to keep them everywhere."}</p>
 
@@ -476,7 +460,7 @@ export default function FittingRoom() {
                       <button type="button" onClick={() => openPiece(p)} className="min-w-0 text-left">
                         <div className="truncate font-display text-[17px] leading-snug">{p.title}</div>
                         <div className="text-[13px] text-soft">
-                          <span className={VERDICT[p.report.verdict].tone}>{VERDICT[p.report.verdict].title}</span> {p.report.headline}
+                          {reportTitle(p.report).title} {reportTitle(p.report).sub}
                         </div>
                         <div className="text-[12px] text-muted">
                           {p.garment.category} · saved {new Date(p.savedAt).toLocaleDateString()}{p.fitsMe ? " · fits me — used as your reference" : ""}
@@ -587,78 +571,39 @@ export default function FittingRoom() {
         <section className="min-w-0 border-t border-line pt-10">
           <div className="eyebrow text-accent!">Your fit</div>
           <h1 className={`mt-3 font-display text-[44px] font-normal leading-[1.05] tracking-[-0.01em] ${v.tone}`}>{v.title}</h1>
-          <p className="mt-3 text-[17px] text-fg">{report.headline}</p>
-          <p className="mt-1 text-[14px] text-soft">
-            {report.preferenceNote ? `${report.preferenceNote} ` : ""}Confidence: {report.confidence}.
-          </p>
+          {head.sub && <p className="mt-2 text-[16px] text-soft">{head.sub}</p>}
 
-          {report.chart && (
-            <div className="mt-8 border-y border-line py-5">
-              <div className="eyebrow">Shop size chart{report.chart.tag ? ` · item is ${report.chart.tag}` : ""}</div>
-              <p className="mt-2 text-[15px]">{report.chart.summary}</p>
-              {report.chart.lines.length > 0 && (
-                <ul className="mt-3 space-y-1 text-[14px] text-soft">
-                  {report.chart.lines.map((l) => (
-                    <li key={l.zone}>
-                      <span className="capitalize text-fg">{l.zone}</span>: you {fmt(l.you, u)}, size fits {fmt(l.range[0], u)}–{fmt(l.range[1], u)} —{" "}
-                      <span className={l.tone === "in" ? "text-accent" : l.tone === "small" ? "text-alert" : "text-warn"}>{l.note}</span>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </div>
-          )}
-
-          {report.model && (
-            <div className="mt-8 border-y border-line py-5">
-              <div className="eyebrow">You vs the model{report.model.size ? ` · wearing ${report.model.size}` : ""}</div>
-              <p className="mt-2 text-[15px]">{report.model.summary}</p>
-              {report.model.comparisons.length > 0 && (
-                <ul className="mt-3 space-y-1 text-[14px] text-soft">
-                  {report.model.comparisons.map((c) => (
-                    <li key={c.zone}>
-                      <span className="capitalize text-fg">{c.zone}</span>: you {fmt(c.you, u)}, model {fmt(c.model, u)} — {c.note}
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </div>
-          )}
-
-          {(anyEase || !report.model) && (
-          <div className="mt-8 grid grid-cols-3 border-y border-line">
-            {report.zones.map((z, i) => (
-              <div key={z.zone} className={`py-5 ${i === 0 ? "pr-4" : "border-l border-line px-4"}`}>
-                <div className="eyebrow">{z.zone}</div>
-                <div className={`mt-1 font-num text-[34px] ${z.ease === undefined ? "text-muted" : ""}`}>
-                  {z.ease === undefined ? "—" : ease(z.ease)}
+          {head.cells.length > 0 && (
+            <div className="mt-6 grid grid-cols-3 border-y border-line">
+              {head.cells.map((c, i) => (
+                <div key={c.zone} className={`py-4 ${i === 0 ? "pr-3" : "border-l border-line px-3"}`}>
+                  <div className="eyebrow">{c.zone}</div>
+                  <div className={`mt-1 font-display text-[24px] ${TONE_CLASS[c.tone]}`}>{c.word}</div>
                 </div>
-                <div className={`text-[13px] ${z.band ? BAND_TONE[z.band] : "text-muted"}`}>
-                  {z.band ? BAND_WORD[z.band] : "not listed"}
-                </div>
-                {z.garment !== undefined && z.body !== undefined && (
-                  <div className="mt-1 text-[12px] text-muted">{fmt(z.garment, u)} vs you {fmt(z.body, u)}</div>
-                )}
-              </div>
-            ))}
-          </div>
-          )}
-
-          {report.favorite.length > 0 && (
-            <div className="mt-6">
-              <div className="eyebrow">Against your saved piece{reference ? ` · ${reference.title}` : ""}</div>
-              <ul className="mt-2 space-y-1 text-[14px] text-soft">
-                {report.favorite.map((f) => <li key={f.field}><span className="capitalize">{f.field}</span>: {f.note}</li>)}
-              </ul>
+              ))}
             </div>
           )}
 
-          <div className="mt-6">
-            <div className="eyebrow">Not confirmed</div>
-            <ul className="mt-2 space-y-1 text-[14px] text-soft">
+          <details className="mt-5">
+            <summary className="cursor-pointer list-none text-[13px] text-muted hover:text-fg">
+              <span className="underline underline-offset-4">Details</span>
+            </summary>
+            <ul className="mt-3 space-y-1 text-[14px] text-soft">
+              {report.chart?.lines.map((l) => (
+                <li key={`c-${l.zone}`}><span className="capitalize text-fg">{l.zone}</span>: you {fmt(l.you, u)}, size fits {fmt(l.range[0], u)}–{fmt(l.range[1], u)}</li>
+              ))}
+              {report.model?.comparisons.map((c) => (
+                <li key={`m-${c.zone}`}><span className="capitalize text-fg">{c.zone}</span>: {c.note}</li>
+              ))}
+              {report.favorite.map((f) => (
+                <li key={`f-${f.field}`}><span className="capitalize text-fg">{f.field}</span>: {f.note}</li>
+              ))}
+              {report.zones.filter((z) => z.garment !== undefined && z.body !== undefined).map((z) => (
+                <li key={`z-${z.zone}`}><span className="capitalize text-fg">{z.zone}</span>: garment {fmt(z.garment!, u)} around, you {fmt(z.body!, u)}{z.ease !== undefined ? ` (${ease(z.ease)})` : ""}</li>
+              ))}
               {report.unknowns.map((x) => <li key={x}>{x}</li>)}
             </ul>
-          </div>
+          </details>
 
           <div className="mt-8 flex flex-wrap gap-3">
             <button type="button" className="btn-accent" onClick={savePiece} disabled={!hasPiece}>

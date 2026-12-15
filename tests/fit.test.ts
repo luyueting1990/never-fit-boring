@@ -238,3 +238,14 @@ test("size chart: loose size names the better size", () => {
   assert.ok(cmp.summary.includes("loose"), cmp.summary);
   assert.ok(cmp.summary.includes("puts you in XS"), cmp.summary);
 });
+
+import { compareUsualSize } from "../src/lib/sizechart";
+
+test("usual size vs item size", () => {
+  assert.equal(compareUsualSize("S", parseTagSize("it size 40"))?.title, "Your usual size.");
+  assert.equal(compareUsualSize("M", parseTagSize("it size 40"))?.title, "One size smaller than you wear.");
+  assert.equal(compareUsualSize("XS", parseTagSize("size L"))?.steps, 3);
+  assert.equal(compareUsualSize(undefined, parseTagSize("size L")), undefined);
+  const r = fitReport(normalizeGarment({ category: "top", stretch: "none", unit: "in", girth: {}, linear: {}, tagSize: parseTagSize("it size 40") }), normalizeProfile({ unit: "in", preference: "regular", usualSize: "S" }));
+  assert.equal(r.usual?.title, "Your usual size.");
+});

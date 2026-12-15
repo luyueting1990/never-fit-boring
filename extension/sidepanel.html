@@ -31,47 +31,57 @@
   #page-title{font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   details summary{cursor:pointer;font:500 11px var(--body);letter-spacing:.16em;text-transform:uppercase;color:var(--muted)}
   .verdict .label{display:none}
-  .verdict .headline{font:400 30px/1.08 var(--display);margin:6px 0 4px}
+  .verdict .headline{font:400 32px/1.08 var(--display);margin:4px 0 6px}
   .verdict .sub{font-size:14px}
   .v-likely-fits .headline{color:var(--accent)}.v-may-be-tight .headline{color:var(--warn)}.v-likely-too-small .headline{color:var(--alert)}.v-not-enough-info .headline{color:var(--muted)}
-  .zones{display:grid;grid-template-columns:repeat(3,1fr);border-top:1px solid var(--line);border-bottom:1px solid var(--line);margin-top:12px}
+  .zones{display:grid;grid-template-columns:repeat(auto-fit,minmax(80px,1fr));border-top:1px solid var(--line);border-bottom:1px solid var(--line);margin-top:12px}
   .zone{padding:10px 8px}.zone+.zone{border-left:1px solid var(--line)}
   .zone .z{font:500 10px var(--body);letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
   .zone .n{font:400 24px var(--num);margin:2px 0}
-  .zone .b{font-size:12px;color:var(--soft)}
+  .zone .b{font-size:15px;color:var(--soft)}
   .b-fitted,.b-relaxed{color:var(--accent)!important}.b-too-small{color:var(--alert)!important}.b-very-snug,.b-stretch-fit{color:var(--warn)!important}
   ul{margin:4px 0;padding-left:16px;color:var(--soft);font-size:13px}
+  details summary{display:flex;justify-content:space-between;gap:8px;list-style:none}
+  details summary::-webkit-details-marker{display:none}
+  .psum{text-transform:none;letter-spacing:0;color:var(--soft);font-size:12px}
+  .lbl{margin:10px 0 2px;color:var(--muted)}
+  .lines{list-style:none;padding:0;margin:10px 0 0;font-size:13px;color:var(--soft)}
+  .lines li{padding:6px 0;border-top:1px solid var(--line)}
+  .lines b{color:var(--fg);font-weight:500;text-transform:capitalize}
+  .ok{color:var(--accent)!important}.bad{color:var(--alert)!important}.warnc{color:var(--warn)!important}.muted2{}.warnc{color:var(--warn)}.bad{color:var(--alert)}
+  .more{margin-top:10px}.more summary{font:12px var(--body);text-transform:none;letter-spacing:0;color:var(--muted)}
 </style>
 </head>
 <body>
   <header><h1>NEVER FIT BORING</h1><div id="themes" role="group" aria-label="Theme"></div></header>
 
+  <details class="card" id="profile">
+    <summary><span>You</span> <span class="psum" id="p-summary"></span></summary>
+    <div class="chips" id="p-unit" style="margin-top:10px"></div>
+    <div class="grid" id="p-fields"></div>
+    <div class="small lbl">Size I usually wear</div>
+    <div class="chips" id="p-size"></div>
+    <div class="small lbl">I like my clothes…</div>
+    <div class="chips" id="p-pref"></div>
+  </details>
+
   <div class="card">
-    <h2>Your fit</h2>
     <div id="page-title"></div>
     <div id="report" hidden></div>
+    <div id="status"></div>
+    <button class="btn" id="allow" hidden>Allow on shop pages</button>
   </div>
 
-  <div class="card">
-    <h2>The piece</h2>
-    <button class="btn" id="allow" hidden>Allow on shop pages</button> <button class="btn" id="reread">Re-read page</button>
-    <div id="status"></div>
-    <div class="small" style="margin-top:8px;font-weight:600">Type</div>
+  <details class="card" id="edit">
+    <summary>Edit what we read</summary>
+    <button class="btn" id="reread" style="margin-top:10px">Re-read page</button>
+    <div class="small lbl">Type</div>
     <div class="chips" id="g-cat"></div>
-    <div class="small" style="font-weight:600">Fabric stretch</div>
+    <div class="small lbl">Fabric stretch</div>
     <div class="chips" id="g-stretch"></div>
-    <div class="small" style="font-weight:600">Listing units</div>
+    <div class="small lbl">Listing units</div>
     <div class="chips" id="g-unit"></div>
     <div id="g-fields"></div>
-  </div>
-
-  <details class="card" id="profile">
-    <summary>Your measurements</summary>
-    <div class="chips" id="p-unit"></div>
-    <div class="grid" id="p-fields"></div>
-    <div class="small" style="margin-top:8px;font-weight:600">I like my clothes…</div>
-    <div class="chips" id="p-pref"></div>
-    <div class="muted small">Body measurements, all the way around. Saved only in this browser.</div>
   </details>
 
   <script src="sidepanel.js"></script>

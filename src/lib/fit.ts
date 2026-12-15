@@ -1,7 +1,7 @@
 // Deterministic fit engine. No AI here: every number in the report is computed
 // from measurements the shopper confirmed, and every gap is stated as a gap.
 
-import { compareToChart } from "./sizechart";
+import { compareToChart, compareUsualSize } from "./sizechart";
 import {
   Category, Garment, GirthField, LINEAR_FIELDS, LinearField, Profile, Stretch, round,
 } from "./measure";
@@ -63,6 +63,7 @@ export interface ModelComparison {
 }
 
 export interface FitReport {
+  usual?: ReturnType<typeof compareUsualSize>;
   chart?: import("./sizechart").ChartComparison & { tag?: string };
   model?: { size?: string; comparisons: ModelComparison[]; summary: string };
   verdict: Verdict;
@@ -279,5 +280,54 @@ export function fitReport(g: Garment, p: Profile): FitReport {
   }
   if (model) unknowns.push("The model comparison is only as good as how the piece looks on the model — snug or loose — in the photos.");
 
-  return { verdict, headline, confidence, zones, favorite: fav, preferenceNote, unknowns, model, chart };
+  return { verdict, headline, confidence, zones, favorite: fav, preferenceNote, unknowns, model, chart, usual: compareUsualSize(p.usualSize, g.tagSize) };
+}
+
+export type Tone = "accent" | "warn" | "alert" | "muted";
+
+/** The quick answer: a few-word title, one short line, and one word per body area. Shared by site and plugin. */
+export function reportTitle(r: FitReport): { title: string; tone: Tone; sub?: string; cells: { zone: string; word: string; tone: Tone }[] } {
+  const BAND: Record<Band, [string, Tone]> = {
+    "too-small": ["too small", "alert"], "stretch-fit": ["snug", "warn"], "very-snug": ["tight", "warn"],
+    fitted: ["fits", "accent"], relaxed: ["fits", "accent"], oversized: ["loose", "warn"],
+  };
+  const sized = r.usual?.note;
+
+  if (r.verdict !== "not-enough-info") {
+    const t: Record<Exclude<Verdict, "not-enough-info">, [string, Tone]> = {
+      "likely-fits": ["Likely fits.", "accent"], "may-be-tight": ["May be tight.", "warn"], "likely-too-small": ["Too small.", "alert"],
+    };
+    const [title, tone] = t[r.verdict];
+    const cells = r.zones.filter((z) => z.band).map((z) => ({ zone: z.zone, word: BAND[z.band!][0], tone: BAND[z.band!][1] }));
+    return { title, tone, sub: sized ?? r.headline, cells };
+  }
+
+  const c = r.chart;
+  if (c?.lines.length) {
+    const word = (t: string, you: number, hi: number): [string, Tone] =>
+      t === "in" ? ["fits", "accent"] : t === "small" ? ["too small", "alert"] : t === "big" ? ["loose", "warn"] : you > hi ? ["snug", "warn"] : ["a bit loose", "warn"];
+    const cells = c.lines.map((l) => { const [w, tone] = word(l.tone, l.you, l.range[1]); return { zone: l.zone, word: w, tone }; });
+    const has = (t: string) => c.lines.some((l) => l.tone === t);
+    const [title, tone]: [string, Tone] = has("small") ? ["Likely too small.", "alert"] : has("big") ? ["Likely loose.", "warn"]
+      : has("edge") ? ["Close fit.", "warn"] : ["Should fit.", "accent"];
+    const size = c.tag ? `Size ${c.tag}` : "This size";
+    const best = c.best && c.row && c.best !== c.row.size ? ` · you're ${c.best} in their chart` : "";
+    return { title, tone, sub: `${size}${best}`, cells };
+  }
+
+  if (r.model?.comparisons.length) {
+    const cells = r.model.comparisons.filter((m) => m.zone !== "height").map((m) => ({
+      zone: m.zone,
+      word: Math.abs(m.diff) <= 1 ? "like photos" : m.diff > 0 ? "snugger" : "looser",
+      tone: (Math.abs(m.diff) <= 1 ? "accent" : "warn") as Tone,
+    }));
+    const tight = cells.some((x) => x.word === "snugger");
+    return { title: tight ? "Snugger than in the photos." : "Like in the photos.", tone: tight ? "warn" : "accent", sub: r.model.size ? `Model wears ${r.model.size}` : undefined, cells };
+  }
+
+  if (r.usual) {
+    const a = Math.abs(r.usual.steps);
+    return { title: r.usual.title, tone: a === 0 ? "accent" : a === 1 ? "warn" : "alert", sub: `Size ${r.usual.item}`, cells: [] };
+  }
+  return { title: "No sizes found.", tone: "muted", sub: "Add measurements under Edit.", cells: [] };
 }

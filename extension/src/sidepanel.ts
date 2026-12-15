@@ -5,7 +5,7 @@ import {
   Category, FitPreference, GarmentInput, GIRTH_FIELDS, GirthField, LINEAR_FIELDS, LinearField,
   ProfileInput, Stretch, Unit, fmt, normalizeGarment, normalizeProfile,
 } from "../../src/lib/measure";
-import { fitReport } from "../../src/lib/fit";
+import { fitReport, reportTitle } from "../../src/lib/fit";
 import { extractFromText, guessCategory } from "../../src/lib/extract";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -50,16 +50,33 @@ function saveProfile() {
   chrome.storage.local.set({ profile });
 }
 
+const SIZES = ["XS", "S", "M", "L", "XL", "XXL"] as const;
+
+function profileSummary() {
+  const body = [profile.bust, profile.waist, profile.hips].filter(Boolean).join(" · ");
+  const bits = [body ? `${body} ${profile.unit}` : null, profile.usualSize ? `usually ${profile.usualSize}` : null].filter(Boolean);
+  return bits.length ? bits.join(" · ") + " · edit" : "Add your size";
+}
+
+let profileInit = false;
 function renderProfile() {
+  $("p-summary").textContent = profileSummary();
+  chips($("p-size"), SIZES, (profile.usualSize ?? "") as (typeof SIZES)[number], (s) => {
+    profile.usualSize = profile.usualSize === s ? undefined : s; saveProfile(); renderProfile(); renderReport();
+  });
   chips($("p-unit"), ["in", "cm"] as const, profile.unit, (unit) => { profile.unit = unit; saveProfile(); renderProfile(); renderReport(); });
   chips($("p-pref"), PREFS, profile.preference, (preference) => { profile.preference = preference; saveProfile(); renderProfile(); renderReport(); });
   const grid = $("p-fields");
   grid.innerHTML = "";
   for (const [k, label] of [["bust", "Bust"], ["waist", "Waist"], ["hips", "Hips"], ["height", "Height"]] as const) {
-    grid.appendChild(numInput(label, profile.unit, profile[k], (v) => { profile[k] = v; saveProfile(); renderReport(); }));
+    grid.appendChild(numInput(label, profile.unit, profile[k], (v) => {
+      profile[k] = v; saveProfile(); $("p-summary").textContent = profileSummary(); renderReport();
+    }));
   }
-  const has = profile.bust || profile.waist || profile.hips;
-  $("profile").toggleAttribute("open", !has);
+  if (!profileInit) {
+    profileInit = true;
+    $("profile").toggleAttribute("open", !(profile.bust || profile.waist || profile.hips || profile.usualSize));
+  }
 }
 
 function renderGarment() {
@@ -100,29 +117,21 @@ function renderGarment() {
 function renderReport() {
   const r = fitReport(normalizeGarment(garment), normalizeProfile(profile));
   const u = profile.unit;
-  const T: Record<string, string> = { "likely-fits": "Likely fits.", "may-be-tight": "May be tight.", "likely-too-small": "Likely too small.", "not-enough-info": "Not enough to go on." };
-  const W: Record<string, string> = { "too-small": "too small", "stretch-fit": "stretch fit", "very-snug": "very snug", fitted: "fitted", relaxed: "relaxed", oversized: "loose" };
-  const ease = (x: number) => `${x >= 0 ? "+" : "−"}${Math.round(Math.abs(u === "cm" ? x * 2.54 : x) * 10) / 10}${u === "in" ? "″" : " cm"}`;
-  $("report").innerHTML = `
-    <div class="verdict v-${r.verdict}">
-      <div class="headline">${r.verdict === "not-enough-info" && r.chart?.lines.length ? "Compared with the size chart." : r.verdict === "not-enough-info" && r.model?.comparisons.length ? "Compared with the model." : T[r.verdict]}</div>
-      <div class="sub">${esc(r.headline)}</div>
-      <div class="small muted">${r.preferenceNote ? esc(r.preferenceNote) + " " : ""}Confidence: ${r.confidence}.</div>
-    </div>
-    ${r.chart ? `<h3>Shop size chart${r.chart.tag ? " · item is " + esc(r.chart.tag) : ""}</h3>
-      <div class="sub">${esc(r.chart.summary)}</div>
-      <ul>${r.chart.lines.map((l) => `<li><b>${l.zone}</b>: you ${fmt(l.you, u)}, size fits ${fmt(l.range[0], u)}–${fmt(l.range[1], u)} — ${esc(l.note)}</li>`).join("")}</ul>` : ""}
-    ${r.model ? `<h3>You vs the model${r.model.size ? " · wearing " + esc(r.model.size) : ""}</h3>
-      <div class="sub">${esc(r.model.summary)}</div>
-      <ul>${r.model.comparisons.map((c) => `<li><b>${c.zone}</b>: you ${fmt(c.you, u)}, model ${fmt(c.model, u)} — ${esc(c.note)}</li>`).join("")}</ul>` : ""}
-    <div class="zones" ${r.zones.some((z) => z.ease !== undefined) || !(r.chart || r.model) ? "" : "hidden"}>${r.zones.map((z) => `
-      <div class="zone"><div class="z">${z.zone}</div>
-        <div class="n">${z.ease === undefined ? "—" : ease(z.ease)}</div>
-        <div class="b ${z.band ? "b-" + z.band : ""}">${z.band ? W[z.band] : "not listed"}</div>
-        ${z.garment !== undefined && z.body !== undefined ? `<div class="small muted">${fmt(z.garment, u)} vs ${fmt(z.body, u)}</div>` : ""}
-      </div>`).join("")}</div>
-    <h3>Not confirmed</h3>
-    <ul>${r.unknowns.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>`;
+  const head = reportTitle(r);
+  const needYou = !(profile.bust || profile.waist || profile.hips || profile.usualSize);
+  const cls = (t: string) => (t === "accent" ? "ok" : t === "alert" ? "bad" : t === "warn" ? "warnc" : "muted");
+  const details: string[] = [];
+  for (const l of r.chart?.lines ?? []) details.push(`<li><b>${l.zone}</b>: you ${fmt(l.you, u)}, size fits ${fmt(l.range[0], u)}–${fmt(l.range[1], u)}</li>`);
+  for (const c of r.model?.comparisons ?? []) details.push(`<li><b>${c.zone}</b>: ${esc(c.note)}</li>`);
+  for (const f of r.favorite) details.push(`<li><b>${f.field}</b>: ${esc(f.note)}</li>`);
+  for (const z of r.zones) if (z.garment !== undefined && z.body !== undefined) details.push(`<li><b>${z.zone}</b>: garment ${fmt(z.garment, u)} around, you ${fmt(z.body, u)}</li>`);
+  for (const x of r.unknowns) details.push(`<li>${esc(x)}</li>`);
+  $("report").innerHTML = needYou
+    ? `<div class="verdict"><div class="headline">Add your size first.</div></div><div class="sub">Open <b>You</b> at the top.</div>`
+    : `<div class="verdict"><div class="headline ${cls(head.tone)}">${esc(head.title)}</div></div>
+    ${head.sub ? `<div class="sub">${esc(head.sub)}</div>` : ""}
+    ${head.cells.length ? `<div class="zones">${head.cells.map((c) => `<div class="zone"><div class="z">${c.zone}</div><div class="b ${cls(c.tone)}">${c.word}</div></div>`).join("")}</div>` : ""}
+    ${details.length ? `<details class="more"><summary>Details</summary><ul>${details.join("")}</ul></details>` : ""}`;
 }
 
 async function readPage() {
@@ -168,8 +177,9 @@ async function readPage() {
     };
     $("page-title").textContent = title;
     status.innerHTML = e.found.length
-      ? `Found${selected ? " in your selection" : ""}: ${esc(e.found.join(" · "))}. <b>Check them below.</b>`
-      : "No measurements found. Highlight the measurements on the page and click Re-read, or type them below.";
+      ? ""
+      : "No sizes or measurements on this page. Highlight them on the page and open <b>Edit what we read → Re-read</b>, or type them in there.";
+    void selected;
     renderGarment();
     renderReport();
     $("report").hidden = false;

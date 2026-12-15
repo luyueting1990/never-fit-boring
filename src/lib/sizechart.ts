@@ -25,7 +25,7 @@ export interface TagSize {
   letter?: string; // best-guess letter size: "S"
 }
 
-const LETTERS = ["XXS", "XS", "S", "M", "L", "XL", "XXL", "3XL"];
+export const LETTERS = ["XXS", "XS", "S", "M", "L", "XL", "XXL", "3XL"];
 
 /** Approximate women's conversions to letter sizes. Rough by nature — labelled "about" in the UI. */
 const TO_LETTER: Record<string, Record<string, string>> = {
@@ -106,6 +106,7 @@ export function parseTagSize(text: string): TagSize | undefined {
 
 export interface ChartComparison {
   row?: SizeChartRow;
+  best?: string; // the chart size that fits the shopper best
   lines: { zone: ChartZone; you: number; range: Range; note: string; tone: "in" | "edge" | "small" | "big" }[];
   summary: string;
 }
@@ -154,7 +155,7 @@ export function compareToChart(body: Partial<Record<ChartZone, number>>, chart: 
         : edge.length
           ? `Size ${label} is about your size, but on the edge at the ${zones(edge)}.${better}`
           : `Size ${label} matches your measurements in the shop's chart.`;
-  return { row, lines, summary };
+  return { row, lines, summary, best };
 }
 
 /** The chart size whose ranges hold most of the shopper's measurements (closest on a tie). */
@@ -173,4 +174,20 @@ export function bestSizeFor(body: Partial<Record<ChartZone, number>>, chart: Siz
     if (!best || hits > best.hits || (hits === best.hits && dist < best.dist)) best = { size: r.size, hits, dist };
   }
   return best?.size;
+}
+
+/** Compare the item's size with the size the shopper usually wears. */
+export function compareUsualSize(usual: string | undefined, tag: TagSize | undefined) {
+  if (!usual || !tag?.letter) return undefined;
+  const a = LETTERS.indexOf(usual), b = LETTERS.indexOf(tag.letter);
+  if (a < 0 || b < 0) return undefined;
+  const steps = b - a; // + = item is bigger than usual
+  const item = tag.letter !== tag.value ? `${tag.raw} (about ${tag.letter})` : tag.raw;
+  const title = steps === 0 ? "Your usual size." : steps < 0
+    ? `${Math.abs(steps) === 1 ? "One size" : `${Math.abs(steps)} sizes`} smaller than you wear.`
+    : `${steps === 1 ? "One size" : `${steps} sizes`} bigger than you wear.`;
+  const note = steps === 0
+    ? `This is size ${item}, the size you usually wear.`
+    : `This is size ${item}; you usually wear ${usual}.`;
+  return { usual, item, steps, title, note };
 }
