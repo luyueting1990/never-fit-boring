@@ -139,7 +139,7 @@ export default function FittingRoom() {
       if (raw) {
         const p = { ...emptyProfile, ...JSON.parse(raw) } as ProfileInput;
         setProfile(p);
-        if (p.bust || p.waist || p.hips) setProfileOpen(false);
+        if (p.bust || p.waist || p.hips || p.usualSize) setProfileOpen(false);
       }
       setSaved(loadSaved());
       const t = localStorage.getItem(THEME_KEY) as ThemeId | null;
@@ -177,7 +177,7 @@ export default function FittingRoom() {
         const hasLocalBody = !!(localProfile.bust || localProfile.waist || localProfile.hips);
         if (cloud.profile) {
           setProfile({ ...emptyProfile, ...cloud.profile });
-          if (cloud.profile.bust || cloud.profile.waist || cloud.profile.hips) setProfileOpen(false);
+          if (cloud.profile.bust || cloud.profile.waist || cloud.profile.hips || cloud.profile.usualSize) setProfileOpen(false);
         } else if (hasLocalBody) {
           await saveProfileCloud(user.id, localProfile, theme);
         }
