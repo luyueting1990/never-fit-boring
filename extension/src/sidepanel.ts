@@ -232,13 +232,21 @@ function showView(v: "check" | "wish") {
 $("tab-check").onclick = () => showView("check");
 $("tab-wish").onclick = () => { renderWishlist(); showView("wish"); };
 
+let winId: number | undefined;
+async function myWindowId(): Promise<number> {
+  if (winId === undefined) winId = (await chrome.windows.getCurrent()).id;
+  return winId!;
+}
+
 async function readPage() {
   const status = $("status");
   status.textContent = "Reading this page…";
   try {
-    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+    // Only the tab in THIS panel's window — never a tab from another Chrome window.
+    const [tab] = await chrome.tabs.query({ active: true, windowId: await myWindowId() });
     if (!tab?.id) throw new Error("no tab");
     page = { url: tab.url };
+    garment = { ...garment, girth: {}, linear: {}, model: undefined, sizeChart: undefined, tagSize: undefined };
     // allFrames: eBay and others put the seller's description in an iframe.
     const results = await chrome.scripting.executeScript({
       target: { tabId: tab.id, allFrames: true },
@@ -323,9 +331,11 @@ $("allow").onclick = async () => {
 };
 
 // With access granted, follow the shopper: re-read when they switch tabs or a page finishes loading.
-chrome.tabs.onActivated.addListener(async () => { if (await hasSiteAccess()) readPage(); });
+chrome.tabs.onActivated.addListener(async (info) => {
+  if (info.windowId === (await myWindowId()) && (await hasSiteAccess())) readPage();
+});
 chrome.tabs.onUpdated.addListener(async (_id, info, tab) => {
-  if (info.status === "complete" && tab.active && (await hasSiteAccess())) readPage();
+  if (info.status === "complete" && tab.active && tab.windowId === (await myWindowId()) && (await hasSiteAccess())) readPage();
 });
 
 chrome.runtime.onMessage.addListener((m) => { if (m?.type === "nfb:tab") readPage(); });
