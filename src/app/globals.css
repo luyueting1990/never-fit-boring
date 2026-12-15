@@ -1,81 +1,149 @@
 @import "tailwindcss";
 
-:root {
-  --ink: #1a1026;
-  --paper: #fff6ea;
-  --hot: #ff2e88;
-  --lime: #c8f53b;
-  --sky: #7cc8ff;
-  --butter: #ffe066;
-  --violet: #8b5cf6;
+/* Themes: Noir (default), Archive (light editorial), Atelier (stone + olive).
+   Every color and font in the app comes from these variables. */
+:root,
+[data-theme="noir"] {
+  --bg: #121110;
+  --panel: #1a1917;
+  --line: #3a3733;
+  --line-strong: #5a5650;
+  --fg: #efeae1;
+  --soft: #b8b2a9;
+  --muted: #a8a29a;
+  --accent: #d9c79f;
+  --on-accent: #121110;
+  --warn: #e6c27a;
+  --alert: #e38b7a;
+  --font-display: "Bodoni Moda", "Didot", Georgia, serif;
+  --font-body: Inter, ui-sans-serif, system-ui, sans-serif;
+  --font-num: "Bodoni Moda", Georgia, serif;
+  --label-case: uppercase;
+}
+
+[data-theme="archive"] {
+  --bg: #f6f3ee;
+  --panel: #efeae2;
+  --line: #d8d1c6;
+  --line-strong: #1c1a17;
+  --fg: #1c1a17;
+  --soft: #4a453f;
+  --muted: #6b645b;
+  --accent: #7a1f2b;
+  --on-accent: #f6f3ee;
+  --warn: #8a5a00;
+  --alert: #a12a1c;
+  --font-display: "Instrument Serif", Georgia, serif;
+  --font-body: Inter, ui-sans-serif, system-ui, sans-serif;
+  --font-num: "Instrument Serif", Georgia, serif;
+  --label-case: uppercase;
+}
+
+[data-theme="atelier"] {
+  --bg: #edebe6;
+  --panel: #f8f7f4;
+  --line: #cfcabf;
+  --line-strong: #23221f;
+  --fg: #23221f;
+  --soft: #45433e;
+  --muted: #6a665d;
+  --accent: #3e4a24;
+  --on-accent: #f8f7f4;
+  --warn: #7a5a10;
+  --alert: #9a2f1f;
+  --font-display: "IBM Plex Sans", ui-sans-serif, sans-serif;
+  --font-body: "IBM Plex Sans", ui-sans-serif, sans-serif;
+  --font-num: "IBM Plex Mono", ui-monospace, monospace;
+  --label-case: uppercase;
 }
 
 @theme inline {
-  --color-ink: var(--ink);
-  --color-paper: var(--paper);
-  --color-hot: var(--hot);
-  --color-lime: var(--lime);
-  --color-sky: var(--sky);
-  --color-butter: var(--butter);
-  --color-violet: var(--violet);
-  --font-display: "Arial Black", "Helvetica Neue", Impact, sans-serif;
-  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --color-bg: var(--bg);
+  --color-panel: var(--panel);
+  --color-line: var(--line);
+  --color-fg: var(--fg);
+  --color-soft: var(--soft);
+  --color-muted: var(--muted);
+  --color-accent: var(--accent);
+  --color-on-accent: var(--on-accent);
+  --color-warn: var(--warn);
+  --color-alert: var(--alert);
+  --font-display: var(--font-display);
+  --font-num: var(--font-num);
 }
 
 body {
-  background-color: var(--paper);
-  background-image: radial-gradient(var(--ink) 0.6px, transparent 0.6px);
-  background-size: 14px 14px;
-  color: var(--ink);
-  font-family: var(--font-sans);
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--font-body);
+  transition: background-color 0.2s, color 0.2s;
 }
 
 @layer components {
-.card {
-  background: white;
-  border: 2.5px solid var(--ink);
-  border-radius: 18px;
-  box-shadow: 5px 5px 0 var(--ink);
-}
-
-.field {
-  width: 100%;
-  border: 2px solid var(--ink);
-  border-radius: 10px;
-  padding: 0.45rem 0.6rem;
-  background: white;
-}
-.field:focus {
-  outline: 3px solid var(--hot);
-  outline-offset: 1px;
-}
-
-.chip {
-  border: 2px solid var(--ink);
-  border-radius: 999px;
-  padding: 0.25rem 0.75rem;
-  font-weight: 700;
-  font-size: 0.85rem;
-  background: white;
-  cursor: pointer;
-}
-.chip[aria-pressed="true"] {
-  background: var(--ink);
-  color: var(--lime);
-}
-
-.btn {
-  border: 2.5px solid var(--ink);
-  border-radius: 999px;
-  padding: 0.5rem 1.1rem;
-  font-weight: 800;
-  background: var(--hot);
-  color: white;
-  box-shadow: 3px 3px 0 var(--ink);
-  cursor: pointer;
-}
-.btn:active {
-  transform: translate(2px, 2px);
-  box-shadow: 1px 1px 0 var(--ink);
-}
+  .eyebrow {
+    font-size: 12px;
+    letter-spacing: 0.16em;
+    text-transform: var(--label-case);
+    color: var(--muted);
+  }
+  .field {
+    width: 100%;
+    background: transparent;
+    border: 0;
+    border-bottom: 1px solid var(--line);
+    padding: 0.4rem 0;
+    color: var(--fg);
+    font-size: 15px;
+  }
+  .field:focus {
+    outline: none;
+    border-bottom-color: var(--accent);
+  }
+  textarea.field {
+    border: 1px solid var(--line);
+    padding: 0.6rem 0.75rem;
+    resize: vertical;
+  }
+  textarea.field:focus {
+    border-color: var(--accent);
+  }
+  .opt {
+    border: 1px solid var(--line);
+    padding: 0.35rem 0.8rem;
+    font-size: 12px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--muted);
+    background: transparent;
+    cursor: pointer;
+  }
+  .opt:hover {
+    color: var(--fg);
+  }
+  .opt[aria-pressed="true"] {
+    border-color: var(--accent);
+    color: var(--accent);
+  }
+  .btn-accent {
+    background: var(--accent);
+    color: var(--on-accent);
+    font-size: 13px;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    padding: 0.9rem 1.6rem;
+    cursor: pointer;
+  }
+  .btn-accent:disabled {
+    opacity: 0.4;
+    cursor: default;
+  }
+  .btn-line {
+    border: 1px solid var(--line-strong);
+    color: var(--fg);
+    font-size: 13px;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    padding: 0.9rem 1.6rem;
+    cursor: pointer;
+  }
 }

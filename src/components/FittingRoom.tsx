@@ -3,17 +3,25 @@
 import { useEffect, useMemo, useState } from "react";
 import {
   Category, FitPreference, GarmentInput, GIRTH_FIELDS, GirthField, GirthKind, LINEAR_FIELDS, LinearField,
-  ProfileInput, Stretch, Unit, fmt, normalizeGarment, normalizeProfile,
+  ProfileInput, Stretch, Unit, fmt, fromInches, normalizeGarment, normalizeProfile, round,
 } from "@/lib/measure";
 import { Band, fitReport, FitReport } from "@/lib/fit";
 import { applyExtracted, extractFromText } from "@/lib/extract";
 
 const PROFILE_KEY = "nfb.profile.v1";
+const THEME_KEY = "nfb.theme";
+
+export const THEMES = [
+  { id: "noir", label: "Noir" },
+  { id: "archive", label: "Archive" },
+  { id: "atelier", label: "Atelier" },
+] as const;
+type ThemeId = (typeof THEMES)[number]["id"];
 
 const emptyProfile: ProfileInput = { unit: "in", preference: "regular" };
 const emptyGarment: GarmentInput = { category: "top", stretch: "none", unit: "in", girth: {}, linear: {} };
 
-const GIRTH_LABEL: Record<GirthField, string> = { chest: "Chest / P2P", waist: "Waist", hips: "Hips" };
+const GIRTH_LABEL: Record<GirthField, string> = { chest: "Chest / pit to pit", waist: "Waist", hips: "Hips" };
 const LINEAR_LABEL: Record<LinearField, string> = {
   length: "Length", shoulder: "Shoulder", sleeve: "Sleeve", inseam: "Inseam", rise: "Rise",
 };
@@ -21,20 +29,27 @@ const CATEGORIES: Category[] = ["top", "dress", "outerwear", "pants", "skirt"];
 const STRETCHES: Stretch[] = ["none", "slight", "moderate", "high"];
 const PREFS: FitPreference[] = ["fitted", "regular", "relaxed"];
 
-const BAND_COLOR: Record<Band, string> = {
-  "too-small": "bg-hot text-white",
-  "stretch-fit": "bg-violet text-white",
-  "very-snug": "bg-butter",
-  fitted: "bg-lime",
-  relaxed: "bg-sky",
-  oversized: "bg-white",
+const BAND_WORD: Record<Band, string> = {
+  "too-small": "too small",
+  "stretch-fit": "stretch fit",
+  "very-snug": "very snug",
+  fitted: "fitted",
+  relaxed: "relaxed",
+  oversized: "loose",
 };
-
-const VERDICT_STYLE: Record<FitReport["verdict"], string> = {
-  "likely-fits": "bg-lime",
-  "may-be-tight": "bg-butter",
-  "likely-too-small": "bg-hot text-white",
-  "not-enough-info": "bg-sky",
+const BAND_TONE: Record<Band, string> = {
+  "too-small": "text-alert",
+  "stretch-fit": "text-warn",
+  "very-snug": "text-warn",
+  fitted: "text-accent",
+  relaxed: "text-accent",
+  oversized: "text-soft",
+};
+const VERDICT: Record<FitReport["verdict"], { title: string; tone: string }> = {
+  "likely-fits": { title: "Likely fits.", tone: "text-accent" },
+  "may-be-tight": { title: "May be tight.", tone: "text-warn" },
+  "likely-too-small": { title: "Likely too small.", tone: "text-alert" },
+  "not-enough-info": { title: "Not enough to go on.", tone: "text-muted" },
 };
 
 function num(s: string): number | undefined {
@@ -43,11 +58,13 @@ function num(s: string): number | undefined {
   return Number.isFinite(n) ? n : undefined;
 }
 
-function Chips<T extends string>({ value, options, onChange }: { value: T; options: readonly T[]; onChange: (v: T) => void }) {
+function Options<T extends string>({ value, options, onChange, label }: {
+  value: T; options: readonly T[]; onChange: (v: T) => void; label: string;
+}) {
   return (
-    <div className="flex flex-wrap gap-2">
+    <div role="group" aria-label={label} className="flex flex-wrap gap-2">
       {options.map((o) => (
-        <button key={o} type="button" className="chip capitalize" aria-pressed={value === o} onClick={() => onChange(o)}>
+        <button key={o} type="button" className="opt" aria-pressed={value === o} onClick={() => onChange(o)}>
           {o}
         </button>
       ))}
@@ -57,21 +74,35 @@ function Chips<T extends string>({ value, options, onChange }: { value: T; optio
 
 function NumField({ label, value, unit, onChange }: { label: string; value?: number; unit: Unit; onChange: (v?: number) => void }) {
   return (
-    <label className="block text-sm font-semibold">
-      {label} <span className="font-normal opacity-60">({unit})</span>
-      <input
-        className="field mt-1"
-        inputMode="decimal"
-        value={value ?? ""}
-        onChange={(e) => onChange(num(e.target.value))}
-      />
+    <label className="block">
+      <span className="text-[13px] text-muted">{label} ({unit})</span>
+      <input className="field font-num" inputMode="decimal" value={value ?? ""} onChange={(e) => onChange(num(e.target.value))} />
     </label>
+  );
+}
+
+function ThemePicker({ theme, onChange }: { theme: ThemeId; onChange: (t: ThemeId) => void }) {
+  return (
+    <div role="group" aria-label="Theme" className="flex items-center gap-1">
+      {THEMES.map((t) => (
+        <button
+          key={t.id}
+          type="button"
+          aria-pressed={theme === t.id}
+          onClick={() => onChange(t.id)}
+          className={`px-2 py-1 text-[12px] uppercase tracking-[0.14em] ${theme === t.id ? "text-fg border-b border-accent" : "text-muted hover:text-fg"}`}
+        >
+          {t.label}
+        </button>
+      ))}
+    </div>
   );
 }
 
 export default function FittingRoom() {
   const [profile, setProfile] = useState<ProfileInput>(emptyProfile);
   const [garment, setGarment] = useState<GarmentInput>(emptyGarment);
+  const [theme, setTheme] = useState<ThemeId>("noir");
   const [paste, setPaste] = useState("");
   const [found, setFound] = useState<string[] | null>(null);
   const [loaded, setLoaded] = useState(false);
@@ -82,19 +113,22 @@ export default function FittingRoom() {
       // Hydrate from localStorage after mount (avoids SSR mismatch). Moves to Supabase later.
       // eslint-disable-next-line react-hooks/set-state-in-effect
       if (raw) setProfile({ ...emptyProfile, ...JSON.parse(raw) });
+      const t = localStorage.getItem(THEME_KEY) as ThemeId | null;
+      if (t && THEMES.some((x) => x.id === t)) setTheme(t);
     } catch {}
-    // eslint-disable-next-line react-hooks/set-state-in-effect
     setLoaded(true);
   }, []);
   useEffect(() => {
     if (!loaded) return;
     try { localStorage.setItem(PROFILE_KEY, JSON.stringify(profile)); } catch {}
   }, [profile, loaded]);
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    if (!loaded) return;
+    try { localStorage.setItem(THEME_KEY, theme); } catch {}
+  }, [theme, loaded]);
 
-  const report = useMemo(
-    () => fitReport(normalizeGarment(garment), normalizeProfile(profile)),
-    [garment, profile],
-  );
+  const report = useMemo(() => fitReport(normalizeGarment(garment), normalizeProfile(profile)), [garment, profile]);
 
   const setGirth = (f: GirthField, value?: number, kind?: GirthKind) =>
     setGarment((g) => {
@@ -118,150 +152,150 @@ export default function FittingRoom() {
   };
 
   const u = profile.unit;
+  const hasBody = !!(profile.bust || profile.waist || profile.hips);
+  const v = VERDICT[report.verdict];
+  const ease = (x: number) => `${x >= 0 ? "+" : "−"}${round(Math.abs(fromInches(x, u)))}${u === "in" ? "″" : " cm"}`;
+  const bodyLine = [profile.bust, profile.waist, profile.hips].filter(Boolean).join(" · ");
 
   return (
-    <main className="mx-auto w-full max-w-6xl px-4 py-8">
-      <header className="mb-8 flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <h1 className="font-display text-5xl leading-none tracking-tight sm:text-7xl">
-            NEVER FIT <span className="text-hot">BORING</span>
-          </h1>
-          <p className="mt-2 max-w-xl text-lg">
-            Paste a vintage listing, check the numbers, get an honest fit report. Free, no points needed.
-          </p>
-        </div>
-        <span className="chip bg-butter! cursor-default">Phase 1 · fit engine</span>
+    <div className="flex min-h-full flex-col">
+      <header className="flex flex-wrap items-center justify-between gap-4 border-b border-line px-6 py-5 sm:px-12">
+        <div className="font-display text-[20px] tracking-[0.18em]">NEVER FIT BORING</div>
+        <ThemePicker theme={theme} onChange={setTheme} />
       </header>
 
-      <div className="grid gap-6 lg:grid-cols-[1fr_1fr_1.15fr]">
-        {/* ---------- Profile ---------- */}
-        <section className="card p-5">
-          <h2 className="font-display mb-4 text-xl">1 · YOU</h2>
-          <div className="mb-4">
-            <div className="mb-1 text-sm font-semibold">Units</div>
-            <Chips value={profile.unit} options={["in", "cm"] as const} onChange={(unit) => setProfile({ ...profile, unit })} />
-          </div>
-          <div className="grid grid-cols-2 gap-3">
-            <NumField label="Bust / chest" unit={u} value={profile.bust} onChange={(bust) => setProfile({ ...profile, bust })} />
-            <NumField label="Waist" unit={u} value={profile.waist} onChange={(waist) => setProfile({ ...profile, waist })} />
-            <NumField label="Hips" unit={u} value={profile.hips} onChange={(hips) => setProfile({ ...profile, hips })} />
-            <NumField label="Height" unit={u} value={profile.height} onChange={(height) => setProfile({ ...profile, height })} />
-          </div>
-          <div className="mt-4">
-            <div className="mb-1 text-sm font-semibold">I like my clothes…</div>
-            <Chips value={profile.preference} options={PREFS} onChange={(preference) => setProfile({ ...profile, preference })} />
-          </div>
-          <p className="mt-4 text-xs opacity-60">Body measurements, all the way around. Saved only in this browser.</p>
-        </section>
+      <main className="mx-auto flex w-full max-w-[1184px] flex-wrap gap-14 px-6 py-12 sm:px-12">
+        {/* ---------- Left: you + the piece ---------- */}
+        <section className="min-w-0 flex-[1_1_380px]">
+          <details open={!hasBody} className="border-y border-line py-4">
+            <summary className="flex cursor-pointer list-none items-center justify-between">
+              <span className="eyebrow">Your measurements</span>
+              <span className="text-[13px] text-soft">{hasBody ? `${bodyLine} ${u} · ${profile.preference}` : "Add yours"}</span>
+            </summary>
+            <div className="mt-4 space-y-4">
+              <Options label="Units" value={profile.unit} options={["in", "cm"] as const} onChange={(unit) => setProfile({ ...profile, unit })} />
+              <div className="grid grid-cols-2 gap-x-6 gap-y-3">
+                <NumField label="Bust / chest" unit={u} value={profile.bust} onChange={(bust) => setProfile({ ...profile, bust })} />
+                <NumField label="Waist" unit={u} value={profile.waist} onChange={(waist) => setProfile({ ...profile, waist })} />
+                <NumField label="Hips" unit={u} value={profile.hips} onChange={(hips) => setProfile({ ...profile, hips })} />
+                <NumField label="Height" unit={u} value={profile.height} onChange={(height) => setProfile({ ...profile, height })} />
+              </div>
+              <div>
+                <div className="mb-2 text-[13px] text-muted">I like my clothes</div>
+                <Options label="Fit preference" value={profile.preference} options={PREFS} onChange={(preference) => setProfile({ ...profile, preference })} />
+              </div>
+              <p className="text-[12px] text-muted">Body measurements, all the way around. Saved only in this browser.</p>
+            </div>
+          </details>
 
-        {/* ---------- Garment ---------- */}
-        <section className="card p-5">
-          <h2 className="font-display mb-4 text-xl">2 · THE PIECE</h2>
-          <label className="block text-sm font-semibold">
-            Paste listing text
+          <div className="eyebrow mt-10">The piece</div>
+          <label className="mt-3 block">
+            <span className="sr-only">Paste listing text</span>
             <textarea
-              className="field mt-1 h-24 text-sm"
-              placeholder={'e.g. 80s silk blouse. P2P 19", length 25", sleeve 23". 100% silk, no stretch.'}
+              className="field h-28 text-[14px]"
+              placeholder={'Paste the listing description — e.g. "Pit to pit 19 in, length 25 in, 100% cotton, no stretch"'}
               value={paste}
               onChange={(e) => setPaste(e.target.value)}
             />
           </label>
-          <button className="btn mt-2" type="button" onClick={runExtract} disabled={!paste.trim()}>
-            Pull measurements
+          <button className="btn-accent mt-3" type="button" onClick={runExtract} disabled={!paste.trim()}>
+            Read measurements
           </button>
           {found && (
-            <p className="mt-2 text-xs">
-              {found.length ? <>Found: {found.join(" · ")}. <b>Check them below.</b></> : "Nothing recognized — enter numbers below."}
+            <p className="mt-3 text-[13px] text-soft">
+              {found.length ? <>Found {found.join(" · ")}. Check them below.</> : "Nothing recognized — enter the numbers below."}
             </p>
           )}
 
-          <div className="mt-4 space-y-3">
+          <div className="mt-8 space-y-5">
             <div>
-              <div className="mb-1 text-sm font-semibold">Type</div>
-              <Chips value={garment.category} options={CATEGORIES} onChange={(category) => setGarment({ ...garment, category })} />
+              <div className="mb-2 text-[13px] text-muted">Type</div>
+              <Options label="Garment type" value={garment.category} options={CATEGORIES} onChange={(category) => setGarment({ ...garment, category })} />
             </div>
             <div>
-              <div className="mb-1 text-sm font-semibold">Fabric stretch</div>
-              <Chips value={garment.stretch} options={STRETCHES} onChange={(stretch) => setGarment({ ...garment, stretch })} />
+              <div className="mb-2 text-[13px] text-muted">Fabric stretch</div>
+              <Options label="Fabric stretch" value={garment.stretch} options={STRETCHES} onChange={(stretch) => setGarment({ ...garment, stretch })} />
             </div>
             <div>
-              <div className="mb-1 text-sm font-semibold">Listing units</div>
-              <Chips value={garment.unit} options={["in", "cm"] as const} onChange={(unit) => setGarment({ ...garment, unit })} />
+              <div className="mb-2 text-[13px] text-muted">Listing units</div>
+              <Options label="Listing units" value={garment.unit} options={["in", "cm"] as const} onChange={(unit) => setGarment({ ...garment, unit })} />
             </div>
             {GIRTH_FIELDS.map((f) => {
               const m = garment.girth[f];
               return (
-                <div key={f} className="grid grid-cols-[1fr_auto] items-end gap-2">
-                  <NumField label={GIRTH_LABEL[f]} unit={garment.unit} value={m?.value} onChange={(v) => setGirth(f, v)} />
-                  <Chips
-                    value={m?.kind ?? "flat"}
-                    options={["flat", "circumference"] as const}
-                    onChange={(kind) => m && setGirth(f, m.value, kind)}
+                <div key={f} className="grid grid-cols-[1fr_auto] items-end gap-3">
+                  <NumField label={GIRTH_LABEL[f]} unit={garment.unit} value={m?.value} onChange={(val) => setGirth(f, val)} />
+                  <Options
+                    label={`${GIRTH_LABEL[f]} measured`}
+                    value={m?.kind === "circumference" ? "around" : "flat"}
+                    options={["flat", "around"] as const}
+                    onChange={(k) => m && setGirth(f, m.value, k === "around" ? "circumference" : "flat")}
                   />
                 </div>
               );
             })}
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-2 gap-x-6 gap-y-3">
               {LINEAR_FIELDS.map((f) => (
-                <NumField key={f} label={LINEAR_LABEL[f]} unit={garment.unit} value={garment.linear[f]} onChange={(v) => setLinear(f, v)} />
+                <NumField key={f} label={LINEAR_LABEL[f]} unit={garment.unit} value={garment.linear[f]} onChange={(val) => setLinear(f, val)} />
               ))}
             </div>
-            <label className="block text-sm font-semibold">
-              Material
-              <input className="field mt-1" value={garment.material ?? ""} onChange={(e) => setGarment({ ...garment, material: e.target.value || undefined })} />
+            <label className="block">
+              <span className="text-[13px] text-muted">Material</span>
+              <input className="field" value={garment.material ?? ""} onChange={(e) => setGarment({ ...garment, material: e.target.value || undefined })} />
             </label>
           </div>
         </section>
 
-        {/* ---------- Report ---------- */}
-        <section className="card p-5 lg:sticky lg:top-6 lg:self-start">
-          <h2 className="font-display mb-4 text-xl">3 · FIT REPORT</h2>
-          <div className={`rounded-xl border-2 border-ink p-4 ${VERDICT_STYLE[report.verdict]}`}>
-            <div className="text-xs font-bold uppercase tracking-wider">{report.verdict.replace(/-/g, " ")}</div>
-            <div className="font-display mt-1 text-lg leading-snug">{report.headline}</div>
-            <div className="mt-2 text-xs font-semibold">Confidence: {report.confidence}</div>
-          </div>
-          {report.preferenceNote && <p className="mt-3 text-sm">{report.preferenceNote}</p>}
+        {/* ---------- Right: your fit ---------- */}
+        <section className="min-w-0 flex-[1.2_1_440px] lg:sticky lg:top-8 lg:self-start">
+          <div className="eyebrow text-accent!">Your fit</div>
+          <h1 className={`mt-3 font-display text-[54px] font-normal leading-[1.04] tracking-[-0.01em] ${v.tone}`}>{v.title}</h1>
+          <p className="mt-3 text-[17px] text-fg">{report.headline}</p>
+          <p className="mt-1 text-[14px] text-soft">
+            {report.preferenceNote ? `${report.preferenceNote} ` : ""}Confidence: {report.confidence}.
+          </p>
 
-          <ul className="mt-4 space-y-2">
-            {report.zones.map((z) => (
-              <li key={z.zone} className="rounded-xl border-2 border-ink p-3">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="font-bold capitalize">
-                    {z.zone} {!z.critical && <span className="text-xs font-normal opacity-60">(secondary)</span>}
-                  </span>
-                  {z.band && <span className={`chip cursor-default ${BAND_COLOR[z.band]}`}>{z.band.replace("-", " ")}</span>}
+          <div className="mt-8 grid grid-cols-3 border-y border-line">
+            {report.zones.map((z, i) => (
+              <div key={z.zone} className={`py-5 ${i === 0 ? "pr-4" : "border-l border-line px-4"}`}>
+                <div className="eyebrow">{z.zone}</div>
+                <div className={`mt-1 font-num text-[34px] ${z.ease === undefined ? "text-muted" : ""}`}>
+                  {z.ease === undefined ? "—" : ease(z.ease)}
+                </div>
+                <div className={`text-[13px] ${z.band ? BAND_TONE[z.band] : "text-muted"}`}>
+                  {z.band ? BAND_WORD[z.band] : "not listed"}
                 </div>
                 {z.garment !== undefined && z.body !== undefined && (
-                  <div className="mt-1 text-xs opacity-70">
-                    Garment {fmt(z.garment, u)} around · you {fmt(z.body, u)}
-                  </div>
+                  <div className="mt-1 text-[12px] text-muted">{fmt(z.garment, u)} vs you {fmt(z.body, u)}</div>
                 )}
-                <p className="mt-1 text-sm">{z.note}</p>
-              </li>
+              </div>
             ))}
-          </ul>
+          </div>
 
           {report.favorite.length > 0 && (
-            <div className="mt-4">
-              <h3 className="font-bold">vs. your favorite piece</h3>
-              <ul className="mt-1 list-disc pl-5 text-sm">
+            <div className="mt-6">
+              <div className="eyebrow">Against your favourite piece</div>
+              <ul className="mt-2 space-y-1 text-[14px] text-soft">
                 {report.favorite.map((f) => <li key={f.field}><span className="capitalize">{f.field}</span>: {f.note}</li>)}
               </ul>
             </div>
           )}
 
-          <div className="mt-4">
-            <h3 className="font-bold">What the numbers can&apos;t tell you</h3>
-            <ul className="mt-1 list-disc pl-5 text-sm">
+          <div className="mt-6">
+            <div className="eyebrow">Not confirmed</div>
+            <ul className="mt-2 space-y-1 text-[14px] text-soft">
               {report.unknowns.map((x) => <li key={x}>{x}</li>)}
             </ul>
           </div>
-          <p className="mt-4 text-xs opacity-60">
-            Estimates from flat measurements. A try-on preview (coming next) shows appearance, not physical fit.
+
+          <div className="mt-8 flex flex-wrap gap-3">
+            <button type="button" className="btn-accent" disabled title="AI try-on is coming next">See it on me · soon</button>
+          </div>
+          <p className="mt-4 text-[12px] text-muted">
+            Estimates from flat measurements. A try-on preview will show appearance, not physical fit.
           </p>
         </section>
-      </div>
-    </main>
+      </main>
+    </div>
   );
 }

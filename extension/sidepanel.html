@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Never Fit Boring</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:ital,wght@0,400;1,400&family=Instrument+Serif&family=IBM+Plex+Mono&family=IBM+Plex+Sans:wght@400;600&family=Inter:wght@400;500&display=swap">
+<style>
+  :root,[data-theme="noir"]{--bg:#121110;--line:#3a3733;--fg:#efeae1;--soft:#b8b2a9;--muted:#a8a29a;--accent:#d9c79f;--on-accent:#121110;--warn:#e6c27a;--alert:#e38b7a;--display:"Bodoni Moda",Georgia,serif;--body:Inter,system-ui,sans-serif;--num:"Bodoni Moda",Georgia,serif}
+  [data-theme="archive"]{--bg:#f6f3ee;--line:#d8d1c6;--fg:#1c1a17;--soft:#4a453f;--muted:#6b645b;--accent:#7a1f2b;--on-accent:#f6f3ee;--warn:#8a5a00;--alert:#a12a1c;--display:"Instrument Serif",Georgia,serif;--body:Inter,system-ui,sans-serif;--num:"Instrument Serif",Georgia,serif}
+  [data-theme="atelier"]{--bg:#edebe6;--line:#cfcabf;--fg:#23221f;--soft:#45433e;--muted:#6a665d;--accent:#3e4a24;--on-accent:#f8f7f4;--warn:#7a5a10;--alert:#9a2f1f;--display:"IBM Plex Sans",sans-serif;--body:"IBM Plex Sans",sans-serif;--num:"IBM Plex Mono",monospace}
+  *{box-sizing:border-box}
+  body{margin:0;padding:16px;font:14px/1.5 var(--body);color:var(--fg);background:var(--bg)}
+  header{display:flex;justify-content:space-between;align-items:center;gap:8px;padding-bottom:12px;border-bottom:1px solid var(--line)}
+  h1{font:400 13px var(--display);letter-spacing:.14em;margin:0;white-space:nowrap}
+  #themes{display:flex;white-space:nowrap}#themes button{background:none;border:0;border-bottom:1px solid transparent;color:var(--muted);font:11px var(--body);letter-spacing:.12em;text-transform:uppercase;padding:2px 4px;cursor:pointer}
+  #themes button[aria-pressed="true"]{color:var(--fg);border-bottom-color:var(--accent)}
+  h2,.eyebrow{font:500 11px var(--body);letter-spacing:.16em;text-transform:uppercase;color:var(--muted);margin:0 0 6px}
+  h3{font:500 11px var(--body);letter-spacing:.16em;text-transform:uppercase;color:var(--muted);margin:16px 0 4px}
+  .card{padding:16px 0;border-bottom:1px solid var(--line)}
+  .muted{color:var(--muted);font-weight:400}.small{font-size:12px}
+  .chips{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 10px}
+  .chip{border:1px solid var(--line);padding:3px 9px;font:11px var(--body);letter-spacing:.08em;text-transform:uppercase;color:var(--muted);background:none;cursor:pointer}
+  .chip[aria-pressed="true"]{border-color:var(--accent);color:var(--accent)}
+  .field{width:100%;background:none;border:0;border-bottom:1px solid var(--line);padding:4px 0;color:var(--fg);font:14px var(--num)}
+  .field:focus{outline:none;border-bottom-color:var(--accent)}
+  label{display:block;font-size:12px;color:var(--muted)}
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:8px 14px}
+  .girth{display:grid;grid-template-columns:1fr auto;gap:8px;align-items:end;margin-bottom:8px}.girth .chips{margin:0}
+  .btn{background:var(--accent);color:var(--on-accent);border:0;padding:8px 14px;font:11px var(--body);letter-spacing:.12em;text-transform:uppercase;cursor:pointer}
+  #status{font-size:12px;color:var(--soft);margin-top:8px}
+  #page-title{font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  details summary{cursor:pointer;font:500 11px var(--body);letter-spacing:.16em;text-transform:uppercase;color:var(--muted)}
+  .verdict .label{display:none}
+  .verdict .headline{font:400 30px/1.08 var(--display);margin:6px 0 4px}
+  .verdict .sub{font-size:14px}
+  .v-likely-fits .headline{color:var(--accent)}.v-may-be-tight .headline{color:var(--warn)}.v-likely-too-small .headline{color:var(--alert)}.v-not-enough-info .headline{color:var(--muted)}
+  .zones{display:grid;grid-template-columns:repeat(3,1fr);border-top:1px solid var(--line);border-bottom:1px solid var(--line);margin-top:12px}
+  .zone{padding:10px 8px}.zone+.zone{border-left:1px solid var(--line)}
+  .zone .z{font:500 10px var(--body);letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
+  .zone .n{font:400 24px var(--num);margin:2px 0}
+  .zone .b{font-size:12px;color:var(--soft)}
+  .b-fitted,.b-relaxed{color:var(--accent)!important}.b-too-small{color:var(--alert)!important}.b-very-snug,.b-stretch-fit{color:var(--warn)!important}
+  ul{margin:4px 0;padding-left:16px;color:var(--soft);font-size:13px}
+</style>
+</head>
+<body>
+  <header><h1>NEVER FIT BORING</h1><div id="themes" role="group" aria-label="Theme"></div></header>
+
+  <div class="card">
+    <h2>Your fit</h2>
+    <div id="page-title"></div>
+    <div id="report"></div>
+  </div>
+
+  <div class="card">
+    <h2>The piece</h2>
+    <button class="btn" id="reread">Re-read page</button>
+    <div id="status"></div>
+    <div class="small" style="margin-top:8px;font-weight:600">Type</div>
+    <div class="chips" id="g-cat"></div>
+    <div class="small" style="font-weight:600">Fabric stretch</div>
+    <div class="chips" id="g-stretch"></div>
+    <div class="small" style="font-weight:600">Listing units</div>
+    <div class="chips" id="g-unit"></div>
+    <div id="g-fields"></div>
+  </div>
+
+  <details class="card" id="profile">
+    <summary>Your measurements</summary>
+    <div class="chips" id="p-unit"></div>
+    <div class="grid" id="p-fields"></div>
+    <div class="small" style="margin-top:8px;font-weight:600">I like my clothes…</div>
+    <div class="chips" id="p-pref"></div>
+    <div class="muted small">Body measurements, all the way around. Saved only in this browser.</div>
+  </details>
+
+  <script src="sidepanel.js"></script>
+</body>
+</html>

@@ -162,8 +162,12 @@ export function fitReport(g: Garment, p: Profile): FitReport {
     headline = `May be tight at the ${snugNoStretch.map((z) => z.zone).join(" and ")} — the fabric has no stretch.`;
   } else {
     verdict = "likely-fits";
-    const main = measuredCrit.map((z) => `${z.band?.replace("-", " ")} ${z.zone}`).join(", ");
-    headline = `Likely fits the measured areas: ${main}.`;
+    const WORD: Record<Band, string> = {
+      "too-small": "too small", "stretch-fit": "stretches to fit", "very-snug": "very snug",
+      fitted: "fitted", relaxed: "relaxed", oversized: "loose",
+    };
+    const main = measuredCrit.map((z) => `${WORD[z.band!]} at the ${z.zone}`).join(", ");
+    headline = main.charAt(0).toUpperCase() + main.slice(1) + ".";
   }
 
   // ---- Preference ----
