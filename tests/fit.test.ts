@@ -259,3 +259,10 @@ test("usual size fills in missing body measurements", () => {
   const r2 = fitReport(g, normalizeProfile({ unit: "in", preference: "regular", usualSize: "S", bust: 40 }));
   assert.equal(r2.zones[0].body, 40); // real measurement wins
 });
+
+test("sizes in eBay-style titles", () => {
+  assert.equal(parseTagSize("vtg 50s davidsons yellow sheer chiffon crepe wiggle bow blouson dress xxs tiny")?.value, "XXS");
+  assert.equal(parseTagSize("item specifics\nsize\nxs\nbrand\nunbranded")?.value, "XS");
+  assert.equal(parseTagSize("cute top, fits like a medium")?.value, "M");
+  assert.equal(parseTagSize("silk blouse, excellent condition"), undefined);
+});

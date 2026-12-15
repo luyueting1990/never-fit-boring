@@ -239,8 +239,9 @@ async function readPage() {
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
     if (!tab?.id) throw new Error("no tab");
     page = { url: tab.url };
-    const [res] = await chrome.scripting.executeScript({
-      target: { tabId: tab.id },
+    // allFrames: eBay and others put the seller's description in an iframe.
+    const results = await chrome.scripting.executeScript({
+      target: { tabId: tab.id, allFrames: true },
       func: () => {
         const sel = window.getSelection()?.toString().trim();
         // Size-guide tables are often inside closed accordions, so read every table's cells directly.
@@ -263,7 +264,14 @@ async function readPage() {
         return { image, text: sel && sel.length > 10 ? sel : `${body}\n${tables}\n${hidden}`.slice(0, 120000), selected: !!(sel && sel.length > 10), title: document.title };
       },
     });
-    const { text, selected, title, image } = res.result as { text: string; selected: boolean; title: string; image?: string };
+    type R = { text: string; selected: boolean; title: string; image?: string };
+    const top = results.find((r) => r.frameId === 0)?.result as R | undefined;
+    if (!top) throw new Error("no page");
+    const frames = results.filter((r) => r.frameId !== 0).map((r) => (r.result as R | undefined)?.text ?? "").filter((t) => t.trim().length > 20);
+    // The page title goes first: sizes like "XXS" often appear only there.
+    const { selected, image } = top;
+    const title = top.title;
+    const text = top.selected ? top.text : [title, top.text, ...frames].join("\n");
     // Many shops (Shopify) give the share photo as http://; the same file is served over https.
     const img = image?.replace(/^http:\/\//, "https://");
     page.image = img && /^https:\/\//.test(img) ? img : undefined;

@@ -89,12 +89,15 @@ export function parseTagSize(text: string): TagSize | undefined {
     new RegExp(String.raw`\bsize\s*:?\s*${sys}\.?\s*${val}\b`),            // size it 40
     new RegExp(String.raw`\b(?:tagged|labell?ed|marked)\s*(?:size\s*)?${sys}?\.?\s*${val}\b`),
     new RegExp(String.raw`\bsize\s*:?\s*()${val}\b`),                      // size M
+    /\b()(xxs|xs|xxl|xxxl|[23]xl|xl)\b/,                                   // "... Bow Dress XXS TINY"
+    /\bfits? (?:like )?(?:an? )?()(x-?small|small|medium|large|x-?large)\b/,  // fits like a small
   ];
   for (const re of pats) {
     const m = t.match(re);
     if (!m) continue;
     const rawSys = m[1];
-    const value = normLetter(m[2]);
+    const WORD: Record<string, string> = { "x-small": "XS", xsmall: "XS", small: "S", medium: "M", large: "L", "x-large": "XL", xlarge: "XL" };
+    const value = WORD[m[2]] ?? normLetter(m[2]);
     const system = rawSys
       ? (rawSys.startsWith("it") ? "IT" : rawSys.startsWith("fr") ? "FR" : rawSys.toUpperCase()) as TagSize["system"]
       : undefined;
