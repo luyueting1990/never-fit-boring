@@ -145,10 +145,37 @@ export default function FittingRoom() {
       return { ...g, linear };
     });
 
-  const runExtract = () => {
-    const e = extractFromText(paste);
+  const [busy, setBusy] = useState(false);
+  const [listingTitle, setListingTitle] = useState<string | null>(null);
+  const [blocked, setBlocked] = useState(false);
+  const isLink = /^https?:\/\/\S+$/i.test(paste.trim());
+
+  const applyText = (text: string) => {
+    const e = extractFromText(text);
     setGarment((g) => applyExtracted(g, e));
     setFound(e.found);
+  };
+
+  const runExtract = async () => {
+    setBlocked(false);
+    if (!isLink) { setListingTitle(null); applyText(paste); return; }
+    setBusy(true);
+    setFound(null);
+    try {
+      const res = await fetch("/api/listing", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ url: paste.trim() }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.text) { setBlocked(true); setListingTitle(null); return; }
+      setListingTitle(data.title ?? null);
+      applyText(data.text);
+    } catch {
+      setBlocked(true);
+    } finally {
+      setBusy(false);
+    }
   };
 
   const u = profile.unit;
@@ -190,20 +217,26 @@ export default function FittingRoom() {
 
           <div className="eyebrow mt-10">The piece</div>
           <label className="mt-3 block">
-            <span className="sr-only">Paste listing text</span>
+            <span className="sr-only">Listing link or description</span>
             <textarea
               className="field h-28 text-[14px]"
-              placeholder={'Paste the listing description — e.g. "Pit to pit 19 in, length 25 in, 100% cotton, no stretch"'}
+              placeholder="Paste the listing link — or its description if the shop blocks links"
               value={paste}
-              onChange={(e) => setPaste(e.target.value)}
+              onChange={(e) => { setPaste(e.target.value); setBlocked(false); }}
             />
           </label>
-          <button className="btn-accent mt-3" type="button" onClick={runExtract} disabled={!paste.trim()}>
-            Read measurements
+          <button className="btn-accent mt-3" type="button" onClick={runExtract} disabled={!paste.trim() || busy}>
+            {busy ? "Reading listing…" : isLink ? "Read listing" : "Read measurements"}
           </button>
+          {listingTitle && <p className="mt-3 font-display text-[20px] leading-snug">{listingTitle}</p>}
+          {blocked && (
+            <p className="mt-3 text-[13px] text-warn">
+              This shop doesn&apos;t let us read its pages. Use the Chrome plugin on the listing, or copy the description and paste it here instead.
+            </p>
+          )}
           {found && (
             <p className="mt-3 text-[13px] text-soft">
-              {found.length ? <>Found {found.join(" · ")}. Check them below.</> : "Nothing recognized — enter the numbers below."}
+              {found.length ? <>Found {found.join(" · ")}. Check them below.</> : "No measurements in the listing — enter the numbers below, or ask the seller."}
             </p>
           )}
 

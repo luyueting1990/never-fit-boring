@@ -104,3 +104,24 @@ test("extract: cm jeans, waist guessed flat vs around", () => {
   assert.deepEqual(e2.girth.waist, { value: 28, kind: "circumference" });
   assert.equal(e2.stretch, "moderate");
 });
+
+import { htmlToListingText, shopifyJsonUrl } from "../src/lib/listingText";
+
+test("listing html → text: JSON-LD, entities, scripts dropped", () => {
+  const html = `<html><head><title>Old</title><meta property="og:title" content="70s Prairie Blouse &amp; Lace">
+    <script type="application/ld+json">{"@type":"Product","description":"Pit to pit 19&quot; laid flat. Length 25\\"."}</script>
+    <script>var x = "waist 99";</script><style>.a{}</style></head>
+    <body><p>100% cotton<br>no stretch</p></body></html>`;
+  const r = htmlToListingText(html);
+  assert.equal(r.title, "70s Prairie Blouse & Lace");
+  assert.ok(r.text.includes('Pit to pit 19" laid flat'));
+  assert.ok(!r.text.includes("waist 99"));
+  const e = extractFromText(r.text);
+  assert.deepEqual(e.girth.chest, { value: 19, kind: "flat" });
+  assert.equal(e.stretch, "none");
+});
+
+test("shopify json url", () => {
+  assert.equal(shopifyJsonUrl(new URL("https://shop.example.com/products/silk-top?variant=1")), "https://shop.example.com/products/silk-top.json");
+  assert.equal(shopifyJsonUrl(new URL("https://www.etsy.com/listing/123/blouse")), null);
+});
