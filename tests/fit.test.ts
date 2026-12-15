@@ -231,3 +231,10 @@ test("size chart with div-wrapped cells (Shopify theme markup)", () => {
   assert.deepEqual(e.sizeChart?.rows.map((r) => r.size), ["XS", "S"]);
   assert.equal(e.tagSize?.letter, "S");
 });
+
+test("size chart: loose size names the better size", () => {
+  const chart = parseSizeChart("size | chest | waist | hip\nXS | 32-34 | 24-26 | 34-36\nS | 34-36 | 26-28 | 36-38\nM | 36-38 | 28-30 | 38-40")!;
+  const cmp = compareToChart({ chest: 32, waist: 24 }, chart, parseTagSize("it size 40"));
+  assert.ok(cmp.summary.includes("loose"), cmp.summary);
+  assert.ok(cmp.summary.includes("puts you in XS"), cmp.summary);
+});

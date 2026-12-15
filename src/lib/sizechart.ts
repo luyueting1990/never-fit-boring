@@ -139,14 +139,38 @@ export function compareToChart(body: Partial<Record<ChartZone, number>>, chart: 
     lines.push({ zone, you, range, note, tone });
   }
   const label = tag.letter && tag.letter !== tag.value ? `${tag.raw} (about ${row.size})` : tag.raw;
-  const bad = lines.filter((l) => l.tone === "small");
+  const best = bestSizeFor(body, chart);
+  const better = best && best !== row.size ? ` The chart puts you in ${best}.` : "";
+  const small = lines.filter((l) => l.tone === "small");
+  const big = lines.filter((l) => l.tone === "big");
   const edge = lines.filter((l) => l.tone === "edge");
+  const zones = (ls: typeof lines) => ls.map((l) => l.zone).join(" and ");
   const summary = !lines.length
     ? `The item is size ${label}. Add your measurements to compare with the shop's chart.`
-    : bad.length
-      ? `Size ${label} is likely too small for you at the ${bad.map((l) => l.zone).join(" and ")}.`
-      : edge.length
-        ? `Size ${label} is about your size, but on the edge at the ${edge.map((l) => l.zone).join(" and ")}.`
-        : `Size ${label} matches your measurements in the shop's chart.`;
+    : small.length
+      ? `Size ${label} is likely too small for you at the ${zones(small)}.${better}`
+      : big.length
+        ? `Size ${label} will likely be loose on you at the ${zones(big)}.${better}`
+        : edge.length
+          ? `Size ${label} is about your size, but on the edge at the ${zones(edge)}.${better}`
+          : `Size ${label} matches your measurements in the shop's chart.`;
   return { row, lines, summary };
+}
+
+/** The chart size whose ranges hold most of the shopper's measurements (closest on a tie). */
+export function bestSizeFor(body: Partial<Record<ChartZone, number>>, chart: SizeChart): string | undefined {
+  let best: { size: string; hits: number; dist: number } | undefined;
+  for (const r of chart.rows) {
+    let hits = 0, dist = 0, any = false;
+    for (const z of ["chest", "waist", "hips"] as ChartZone[]) {
+      const you = body[z], range = r[z];
+      if (you === undefined || !range) continue;
+      any = true;
+      if (you >= range[0] && you <= range[1]) hits++;
+      else dist += Math.min(Math.abs(you - range[0]), Math.abs(you - range[1]));
+    }
+    if (!any) continue;
+    if (!best || hits > best.hits || (hits === best.hits && dist < best.dist)) best = { size: r.size, hits, dist };
+  }
+  return best?.size;
 }
