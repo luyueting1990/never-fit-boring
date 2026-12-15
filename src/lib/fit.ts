@@ -242,7 +242,10 @@ export function fitReport(g: Garment, p: Profile): FitReport {
       );
     }
   }
-  if (g.linear.length === undefined) {
+  const pantsLength = (g.category === "pants" && g.linear.inseam !== undefined);
+  if (pantsLength) {
+    // inseam tells us where trousers fall; nothing extra to flag
+  } else if (g.linear.length === undefined) {
     unknowns.push("Length not given — can't say where it will fall on you.");
   } else if (!fav.find((f) => f.field === "length")) {
     unknowns.push("Length is known, but without a favorite garment to compare we can't say exactly where it falls on you.");

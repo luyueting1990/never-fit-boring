@@ -31,6 +31,14 @@ const LINEAR_LABEL: Record<LinearField, string> = {
   length: "Length", shoulder: "Shoulder", sleeve: "Sleeve", inseam: "Inseam", rise: "Rise",
 };
 const CATEGORIES: Category[] = ["top", "dress", "outerwear", "pants", "skirt"];
+/** Measurements worth asking for, per garment type. Anything the listing gave is shown too. */
+const FIELDS_BY_CATEGORY: Record<Category, { girth: GirthField[]; linear: LinearField[] }> = {
+  top: { girth: ["chest", "waist"], linear: ["length", "shoulder", "sleeve"] },
+  outerwear: { girth: ["chest", "waist"], linear: ["length", "shoulder", "sleeve"] },
+  dress: { girth: ["chest", "waist", "hips"], linear: ["length", "shoulder"] },
+  pants: { girth: ["waist", "hips"], linear: ["rise", "inseam", "length"] },
+  skirt: { girth: ["waist", "hips"], linear: ["length"] },
+};
 const STRETCHES: Stretch[] = ["none", "slight", "moderate", "high"];
 const PREFS: FitPreference[] = ["fitted", "regular", "relaxed"];
 
@@ -116,6 +124,7 @@ export default function FittingRoom() {
   const [user, setUser] = useState<User | null>(null);
   const [syncing, setSyncing] = useState(false);
   const [cloudReady, setCloudReady] = useState(false);
+  const [manual, setManual] = useState(false);
   const [currentId, setCurrentId] = useState<string | null>(null);
   const [sourceUrl, setSourceUrl] = useState<string | null>(null);
 
@@ -272,9 +281,10 @@ export default function FittingRoom() {
   const [blocked, setBlocked] = useState(false);
   const isLink = /^https?:\/\/\S+$/i.test(paste.trim());
 
-  const applyText = (text: string) => {
+  const applyText = (text: string, title?: string) => {
     const e = extractFromText(text);
-    setGarment((g) => applyExtracted(g, e));
+    const guessed = guessCategory(`${title ?? ""}\n${text.slice(0, 400)}`);
+    setGarment((g) => applyExtracted({ ...g, girth: {}, linear: {}, category: guessed ?? g.category }, e));
     setFound(e.found);
   };
 
@@ -344,7 +354,7 @@ export default function FittingRoom() {
     setBusy(false);
     if (!data) { setBlocked(true); setListingTitle(null); return; }
     setListingTitle(data.title ?? null);
-    applyText(data.text);
+    applyText(data.text, data.title);
   };
 
   const u = profile.unit;
@@ -353,6 +363,10 @@ export default function FittingRoom() {
   const v = modelOnly ? { title: "Compared with the model.", tone: "text-accent" } : VERDICT[report.verdict];
   const anyEase = report.zones.some((z) => z.ease !== undefined);
   const hasPiece = Object.keys(garment.girth).length + Object.keys(garment.linear).length > 0 || !!garment.model;
+  const showPiece = manual || found !== null || !!currentId;
+  const fields = FIELDS_BY_CATEGORY[garment.category];
+  const visibleGirth = GIRTH_FIELDS.filter((f) => fields.girth.includes(f) || garment.girth[f]);
+  const visibleLinear = LINEAR_FIELDS.filter((f) => fields.linear.includes(f) || garment.linear[f] !== undefined);
   const ease = (x: number) => `${x >= 0 ? "+" : "−"}${round(Math.abs(fromInches(x, u)))}${u === "in" ? "″" : " cm"}`;
   const bodyLine = [profile.bust, profile.waist, profile.hips].filter(Boolean).join(" · ");
 
@@ -471,71 +485,103 @@ export default function FittingRoom() {
           )}
 
           <div className="eyebrow mt-10">The piece</div>
-          <label className="mt-3 block">
+          <div className="mt-3">
+            <div className="mb-2 text-[13px] text-muted">What is it?</div>
+            <Options label="Garment type" value={garment.category} options={CATEGORIES} onChange={(category) => setGarment({ ...garment, category })} />
+          </div>
+          <label className="mt-5 block">
             <span className="sr-only">Listing link or description</span>
             <textarea
-              className="field h-28 text-[14px]"
+              className="field h-24 text-[14px]"
               placeholder="Paste the listing link — or its description if the shop blocks links"
               value={paste}
               onChange={(e) => { setPaste(e.target.value); setBlocked(false); }}
             />
           </label>
-          <button className="btn-accent mt-3" type="button" onClick={runExtract} disabled={!paste.trim() || busy}>
-            {busy ? "Reading listing…" : isLink ? "Read listing" : "Read measurements"}
-          </button>
-          {listingTitle && <p className="mt-3 font-display text-[20px] leading-snug">{listingTitle}</p>}
+          <div className="mt-3 flex flex-wrap items-center gap-4">
+            <button className="btn-accent" type="button" onClick={runExtract} disabled={!paste.trim() || busy}>
+              {busy ? "Reading listing…" : isLink ? "Read listing" : "Read measurements"}
+            </button>
+            {!showPiece && (
+              <button type="button" className="text-[13px] text-muted underline underline-offset-4 hover:text-fg" onClick={() => setManual(true)}>
+                or type measurements yourself
+              </button>
+            )}
+          </div>
+          {listingTitle && <p className="mt-4 font-display text-[20px] leading-snug">{listingTitle}</p>}
           {blocked && (
             <p className="mt-3 text-[13px] text-warn">
               This shop doesn&apos;t let us read its pages. Use the Chrome plugin on the listing, or copy the description and paste it here instead.
             </p>
           )}
-          {found && (
-            <p className="mt-3 text-[13px] text-soft">
-              {found.length ? <>Found {found.join(" · ")}. Check them below.</> : "No measurements in the listing — enter the numbers below, or ask the seller."}
-            </p>
+          {found && found.length === 0 && (
+            <p className="mt-3 text-[13px] text-soft">No measurements in the listing. Add them below if you have them, or ask the seller.</p>
           )}
 
-          <div className="mt-8 space-y-5">
-            <div>
-              <div className="mb-2 text-[13px] text-muted">Type</div>
-              <Options label="Garment type" value={garment.category} options={CATEGORIES} onChange={(category) => setGarment({ ...garment, category })} />
-            </div>
-            <div>
-              <div className="mb-2 text-[13px] text-muted">Fabric stretch</div>
-              <Options label="Fabric stretch" value={garment.stretch} options={STRETCHES} onChange={(stretch) => setGarment({ ...garment, stretch })} />
-            </div>
-            <div>
-              <div className="mb-2 text-[13px] text-muted">Listing units</div>
-              <Options label="Listing units" value={garment.unit} options={["in", "cm"] as const} onChange={(unit) => setGarment({ ...garment, unit })} />
-            </div>
-            {GIRTH_FIELDS.map((f) => {
-              const m = garment.girth[f];
-              return (
-                <div key={f} className="grid grid-cols-[1fr_auto] items-end gap-3">
-                  <NumField label={GIRTH_LABEL[f]} unit={garment.unit} value={m?.value} onChange={(val) => setGirth(f, val)} />
-                  <Options
-                    label={`${GIRTH_LABEL[f]} measured`}
-                    value={m?.kind === "circumference" ? "around" : "flat"}
-                    options={["flat", "around"] as const}
-                    onChange={(k) => m && setGirth(f, m.value, k === "around" ? "circumference" : "flat")}
-                  />
+          {showPiece && (
+            <div className="mt-6 border-t border-line pt-5">
+              <div className="flex flex-wrap items-baseline justify-between gap-3">
+                <span className="eyebrow">Measurements{found?.length ? " found" : ""}</span>
+                <span className="text-[12px] text-muted">Check them — edit any number</span>
+              </div>
+              <div className="mt-4 space-y-4">
+                {visibleGirth.map((f) => {
+                  const m = garment.girth[f];
+                  return (
+                    <div key={f} className="grid grid-cols-[1fr_auto] items-end gap-3">
+                      <NumField label={GIRTH_LABEL[f]} unit={garment.unit} value={m?.value} onChange={(val) => setGirth(f, val)} />
+                      <Options
+                        label={`${GIRTH_LABEL[f]} measured`}
+                        value={m?.kind === "circumference" ? "around" : "flat"}
+                        options={["flat", "around"] as const}
+                        onChange={(k) => m && setGirth(f, m.value, k === "around" ? "circumference" : "flat")}
+                      />
+                    </div>
+                  );
+                })}
+                <div className="grid grid-cols-2 gap-x-6 gap-y-3">
+                  {visibleLinear.map((f) => (
+                    <NumField key={f} label={LINEAR_LABEL[f]} unit={garment.unit} value={garment.linear[f]} onChange={(val) => setLinear(f, val)} />
+                  ))}
                 </div>
-              );
-            })}
-            <div className="grid grid-cols-2 gap-x-6 gap-y-3">
-              {LINEAR_FIELDS.map((f) => (
-                <NumField key={f} label={LINEAR_LABEL[f]} unit={garment.unit} value={garment.linear[f]} onChange={(val) => setLinear(f, val)} />
-              ))}
+              </div>
+
+              <details className="mt-5">
+                <summary className="cursor-pointer list-none text-[13px] text-muted hover:text-fg">
+                  Fabric &amp; units: {garment.stretch === "none" ? "no stretch" : `${garment.stretch} stretch`} · {garment.unit}
+                  {garment.material ? ` · ${garment.material}` : ""} <span className="underline underline-offset-4">change</span>
+                </summary>
+                <div className="mt-4 space-y-4">
+                  <div>
+                    <div className="mb-2 text-[13px] text-muted">Fabric stretch</div>
+                    <Options label="Fabric stretch" value={garment.stretch} options={STRETCHES} onChange={(stretch) => setGarment({ ...garment, stretch })} />
+                  </div>
+                  <div>
+                    <div className="mb-2 text-[13px] text-muted">Listing units</div>
+                    <Options label="Listing units" value={garment.unit} options={["in", "cm"] as const} onChange={(unit) => setGarment({ ...garment, unit })} />
+                  </div>
+                  <label className="block">
+                    <span className="text-[13px] text-muted">Material</span>
+                    <input className="field" value={garment.material ?? ""} onChange={(e) => setGarment({ ...garment, material: e.target.value || undefined })} />
+                  </label>
+                </div>
+              </details>
             </div>
-            <label className="block">
-              <span className="text-[13px] text-muted">Material</span>
-              <input className="field" value={garment.material ?? ""} onChange={(e) => setGarment({ ...garment, material: e.target.value || undefined })} />
-            </label>
-          </div>
+          )}
         </section>
 
         {/* ---------- Right: your fit ---------- */}
         <section className="min-w-0 flex-[1.2_1_440px] lg:sticky lg:top-8 lg:self-start">
+          {!showPiece ? (
+            <div>
+              <div className="eyebrow text-accent!">Your fit</div>
+              <h1 className="mt-3 font-display text-[54px] font-normal leading-[1.04] tracking-[-0.01em] text-muted">Paste a listing.</h1>
+              <p className="mt-3 max-w-md text-[16px] text-soft">
+                Pick what it is, paste the link or description, and your fit report shows up here.
+              </p>
+            </div>
+          ) : (
+          <>
           <div className="eyebrow text-accent!">Your fit</div>
           <h1 className={`mt-3 font-display text-[54px] font-normal leading-[1.04] tracking-[-0.01em] ${v.tone}`}>{v.title}</h1>
           <p className="mt-3 text-[17px] text-fg">{report.headline}</p>
@@ -608,6 +654,8 @@ export default function FittingRoom() {
           <p className="mt-4 text-[12px] text-muted">
             Estimates from flat measurements. A try-on preview will show appearance, not physical fit.
           </p>
+          </>
+          )}
         </section>
       </main>
     </div>
