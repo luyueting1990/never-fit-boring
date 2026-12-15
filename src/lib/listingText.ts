@@ -33,6 +33,19 @@ function jsonLdDescriptions(html: string): string[] {
   return out;
 }
 
+/** Serialises each <table> as lines of "cell | cell", whatever markup sits inside the cells. */
+function tablesToText(html: string): string {
+  return html.replace(/<table[\s\S]*?<\/table>/gi, (table) => {
+    const rows = table.match(/<tr[\s\S]*?<\/tr>/gi) ?? [];
+    const lines = rows.map((tr) =>
+      (tr.match(/<t[dh][^>]*>[\s\S]*?<\/t[dh]>/gi) ?? [])
+        .map((c) => decodeEntities(c.replace(/<[^>]+>/g, " ")).replace(/\s+/g, " ").trim())
+        .join(" | "),
+    );
+    return `\n${lines.join("\n")}\n`;
+  });
+}
+
 export function htmlToListingText(html: string): { title?: string; text: string } {
   const og = html.match(/<meta[^>]+property=["']og:title["'][^>]+content=["']([^"']+)["']/i);
   const t = html.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
@@ -40,9 +53,7 @@ export function htmlToListingText(html: string): { title?: string; text: string 
 
   const ld = jsonLdDescriptions(html).map((d) => decodeEntities(d.replace(/<[^>]+>/g, " ")));
   const body = decodeEntities(
-    html
-      .replace(/<(script|style|noscript|svg|template)[\s\S]*?<\/\1>/gi, " ")
-      .replace(/<\/t[dh]>/gi, " | ") // keep table cells apart so size charts stay readable
+    tablesToText(html.replace(/<(script|style|noscript|svg|template)[\s\S]*?<\/\1>/gi, " "))
       .replace(/<br\s*\/?>|<\/(p|div|li|tr|h\d)>/gi, "\n")
       .replace(/<[^>]+>/g, " "),
   )

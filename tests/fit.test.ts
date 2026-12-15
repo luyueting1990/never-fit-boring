@@ -221,3 +221,13 @@ test("tag sizes and cm chart", () => {
   assert.ok(cmp.lines.find((l) => l.zone === "chest")!.tone === "small");
   assert.ok(cmp.summary.includes("too small"));
 });
+
+test("size chart with div-wrapped cells (Shopify theme markup)", () => {
+  const html = `<p>It size 40</p><table><tr><th><div>Size</div></th><th><div>Chest (in)</div></th><th><div>Waist (in)</div></th><th><div>Hip (in)</div></th></tr>
+    <tr><td><div><span>XS</span></div></td><td><div>32-34</div></td><td><div>24-26</div></td><td><div>34-36</div></td></tr>
+    <tr><td><div>S</div></td><td><div>34-36</div></td><td><div>26-28</div></td><td><div>36-38</div></td></tr>
+    <tr><td>NA</td><td>NA</td><td>NA</td><td>NA</td></tr></table>`;
+  const e = extractFromText(htmlToListingText(html).text);
+  assert.deepEqual(e.sizeChart?.rows.map((r) => r.size), ["XS", "S"]);
+  assert.equal(e.tagSize?.letter, "S");
+});
