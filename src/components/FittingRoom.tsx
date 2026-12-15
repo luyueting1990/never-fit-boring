@@ -408,7 +408,7 @@ export default function FittingRoom() {
                   <span className="text-[12px] text-muted">optional</span>
                 </div>
                 <p className="mt-1 text-[13px] text-soft">
-                  Add a few pieces you bought and love the fit of. New listings get compared against them — the most accurate check.
+                  Add a few pieces you bought and love the fit of. New items get compared against them — the most accurate check.
                 </p>
                 <label className="mt-3 block">
                   <span className="sr-only">Link or description of a piece that fits you</span>
@@ -484,7 +484,7 @@ export default function FittingRoom() {
             </details>
           )}
 
-          <div className="eyebrow mt-10">The piece</div>
+          <div className="eyebrow mt-10">Item you want to buy</div>
           <div className="mt-3">
             <div className="mb-2 text-[13px] text-muted">What is it?</div>
             <Options label="Garment type" value={garment.category} options={CATEGORIES} onChange={(category) => setGarment({ ...garment, category })} />
@@ -493,14 +493,14 @@ export default function FittingRoom() {
             <span className="sr-only">Listing link or description</span>
             <textarea
               className="field h-24 text-[14px]"
-              placeholder="Paste the listing link — or its description if the shop blocks links"
+              placeholder="Paste the link of the item you want to buy — or copy its description here"
               value={paste}
               onChange={(e) => { setPaste(e.target.value); setBlocked(false); }}
             />
           </label>
           <div className="mt-3 flex flex-wrap items-center gap-4">
             <button className="btn-accent" type="button" onClick={runExtract} disabled={!paste.trim() || busy}>
-              {busy ? "Reading listing…" : isLink ? "Read listing" : "Read measurements"}
+              {busy ? "Checking…" : "Check fit"}
             </button>
             {!showPiece && (
               <button type="button" className="text-[13px] text-muted underline underline-offset-4 hover:text-fg" onClick={() => setManual(true)}>
@@ -511,11 +511,11 @@ export default function FittingRoom() {
           {listingTitle && <p className="mt-4 font-display text-[20px] leading-snug">{listingTitle}</p>}
           {blocked && (
             <p className="mt-3 text-[13px] text-warn">
-              This shop doesn&apos;t let us read its pages. Use the Chrome plugin on the listing, or copy the description and paste it here instead.
+              This shop doesn&apos;t let us open its pages. Copy the item’s description and paste it here instead, or use the Chrome plugin on the item page.
             </p>
           )}
           {found && found.length === 0 && (
-            <p className="mt-3 text-[13px] text-soft">No measurements in the listing. Add them below if you have them, or ask the seller.</p>
+            <p className="mt-3 text-[13px] text-soft">The item page doesn’t list measurements. Add them below if you have them, or ask the seller.</p>
           )}
 
           {showPiece && (
@@ -575,9 +575,9 @@ export default function FittingRoom() {
           {!showPiece ? (
             <div>
               <div className="eyebrow text-accent!">Your fit</div>
-              <h1 className="mt-3 font-display text-[54px] font-normal leading-[1.04] tracking-[-0.01em] text-muted">Paste a listing.</h1>
+              <h1 className="mt-3 font-display text-[54px] font-normal leading-[1.04] tracking-[-0.01em] text-muted">Check an item.</h1>
               <p className="mt-3 max-w-md text-[16px] text-soft">
-                Pick what it is, paste the link or description, and your fit report shows up here.
+                Found a piece you want to buy? Copy its web link (from Etsy, eBay, a shop…) and paste it on the left. You’ll see here if it fits you.
               </p>
             </div>
           ) : (
