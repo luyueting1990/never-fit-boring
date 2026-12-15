@@ -142,7 +142,13 @@ async function readPage() {
             .join("\n"))
           .join("\n");
         const body = document.body.innerText.replace(/[^\S\n]*\t[^\S\n]*/g, " | ");
-        return { text: sel && sel.length > 10 ? sel : `${body}\n${tables}`.slice(0, 80000), selected: !!(sel && sel.length > 10), title: document.title };
+        // Closed accordions (Description, Size guide…) are missing from innerText, so also read the raw text,
+        // with line breaks kept at block elements so phrases like "It size 40" stay on their own line.
+        const clone = document.body.cloneNode(true) as HTMLElement;
+        clone.querySelectorAll("script,style,noscript,svg,template,table").forEach((n) => n.remove());
+        clone.querySelectorAll("p,div,li,h1,h2,h3,h4,h5,h6,br,section,details,summary,dd,dt").forEach((n) => n.append("\n"));
+        const hidden = (clone.textContent || "").replace(/[^\S\n]+/g, " ").replace(/\n\s*\n+/g, "\n");
+        return { text: sel && sel.length > 10 ? sel : `${body}\n${tables}\n${hidden}`.slice(0, 120000), selected: !!(sel && sel.length > 10), title: document.title };
       },
     });
     const { text, selected, title } = res.result as { text: string; selected: boolean; title: string };
