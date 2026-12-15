@@ -50,10 +50,24 @@
   .lines b{color:var(--fg);font-weight:500;text-transform:capitalize}
   .ok{color:var(--accent)!important}.bad{color:var(--alert)!important}.warnc{color:var(--warn)!important}.muted2{}.warnc{color:var(--warn)}.bad{color:var(--alert)}
   .more{margin-top:10px}.more summary{font:12px var(--body);text-transform:none;letter-spacing:0;color:var(--muted)}
+  #views{display:flex;gap:16px;padding:10px 0;border-bottom:1px solid var(--line)}
+  #views button{background:none;border:0;border-bottom:1px solid transparent;color:var(--muted);font:12px var(--body);letter-spacing:.12em;text-transform:uppercase;padding:2px 0;cursor:pointer}
+  #views button[aria-pressed="true"]{color:var(--fg);border-bottom-color:var(--accent)}
+  .btn.ghost{background:none;color:var(--accent);border:1px solid var(--accent);margin-top:12px}
+  .wish{padding:12px 0;border-bottom:1px solid var(--line)}
+  .wish a{color:var(--fg);text-decoration:none;font:400 16px/1.25 var(--display);cursor:pointer}
+  .wish .row{display:flex;justify-content:space-between;gap:8px;align-items:baseline;margin-top:4px;font-size:12px;color:var(--muted)}
+  .wish .rm{background:none;border:0;color:var(--muted);font:11px var(--body);letter-spacing:.1em;text-transform:uppercase;cursor:pointer}
+  .empty{color:var(--soft);font-size:13px;padding:16px 0}
 </style>
 </head>
 <body>
   <header><h1>NEVER FIT BORING</h1><div id="themes" role="group" aria-label="Theme"></div></header>
+  <nav id="views" role="tablist">
+    <button id="tab-check" aria-pressed="true">This item</button>
+    <button id="tab-wish" aria-pressed="false">Wishlist</button>
+  </nav>
+  <div id="main">
 
   <details class="card" id="profile">
     <summary><span>You</span> <span class="psum" id="p-summary"></span></summary>
@@ -84,6 +98,9 @@
     <div class="chips" id="g-unit"></div>
     <div id="g-fields"></div>
   </details>
+
+  </div>
+  <div id="wish-view" hidden></div>
 
   <script src="sidepanel.js"></script>
 </body>

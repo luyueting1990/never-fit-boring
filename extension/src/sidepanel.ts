@@ -8,11 +8,14 @@ import {
 import { fitReport, reportTitle } from "../../src/lib/fit";
 import { extractFromText, guessCategory } from "../../src/lib/extract";
 import { SIZE_OPTIONS, SizeSystem, usualToLetter } from "../../src/lib/sizechart";
+import { newId, type SavedPiece } from "../../src/lib/saved";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
 let profile: ProfileInput = { unit: "in", preference: "regular" };
 let garment: GarmentInput = { category: "top", stretch: "none", unit: "in", girth: {}, linear: {} };
+let page: { url?: string; title?: string } = {};
+let wishlist: SavedPiece[] = [];
 
 const CATEGORIES: Category[] = ["top", "dress", "outerwear", "pants", "skirt"];
 const STRETCHES: Stretch[] = ["none", "slight", "moderate", "high"];
@@ -171,7 +174,59 @@ function renderReport() {
     ${head.sub ? `<div class="sub">${esc(head.sub)}</div>` : ""}
     ${head.cells.length ? `<div class="zones">${head.cells.map((c) => `<div class="zone"><div class="z">${c.zone}</div><div class="b ${cls(c.tone)}">${c.word}</div></div>`).join("")}</div>` : ""}
     ${details.length ? `<details class="more"><summary>Details</summary><ul>${details.join("")}</ul></details>` : ""}`;
+  if (page.url) {
+    const saved = wishlist.some((w) => w.url === page.url);
+    const b = document.createElement("button");
+    b.className = "btn ghost";
+    b.textContent = saved ? "♥ In your wishlist" : "♡ Add to wishlist";
+    b.onclick = () => (saved ? removeWish(wishlist.find((w) => w.url === page.url)!.id) : addWish());
+    $("report").appendChild(b);
+  }
 }
+
+// ---------- Wishlist (saved in Chrome; same shape as the website's saved pieces) ----------
+function storeWishlist() { chrome.storage.local.set({ wishlist }); }
+
+function addWish() {
+  const report = fitReport(normalizeGarment(garment), normalizeProfile(profile));
+  wishlist = [{ id: newId(), title: page.title || "Untitled item", url: page.url, savedAt: new Date().toISOString(), garment, report, fitsMe: false }, ...wishlist];
+  storeWishlist(); renderReport(); renderWishlist();
+}
+function removeWish(id: string) {
+  wishlist = wishlist.filter((w) => w.id !== id);
+  storeWishlist(); renderReport(); renderWishlist();
+}
+
+function renderWishlist() {
+  $("tab-wish").textContent = wishlist.length ? `Wishlist (${wishlist.length})` : "Wishlist";
+  const box = $("wish-view");
+  if (!wishlist.length) {
+    box.innerHTML = `<div class="empty">Nothing saved yet. On an item you like, tap <b>♡ Add to wishlist</b>.</div>`;
+    return;
+  }
+  const cls = (t: string) => (t === "accent" ? "ok" : t === "alert" ? "bad" : t === "warn" ? "warnc" : "");
+  box.innerHTML = wishlist.map((w) => {
+    // Re-check with today's profile so the answer stays current.
+    const h = reportTitle(fitReport(normalizeGarment(w.garment), normalizeProfile(profile)));
+    const host = w.url ? new URL(w.url).hostname.replace(/^www\./, "") : "";
+    return `<div class="wish" data-id="${w.id}">
+      <a data-open="${esc(w.url ?? "")}">${esc(w.title)}</a>
+      <div class="row"><span class="${cls(h.tone)}">${esc(h.title)}</span><span>${esc(host)}</span></div>
+      <div class="row"><span>${new Date(w.savedAt).toLocaleDateString()}</span><button class="rm" data-rm="${w.id}">Remove</button></div>
+    </div>`;
+  }).join("");
+  box.querySelectorAll<HTMLElement>("[data-open]").forEach((a) => a.onclick = () => { if (a.dataset.open) chrome.tabs.create({ url: a.dataset.open }); });
+  box.querySelectorAll<HTMLElement>("[data-rm]").forEach((b) => b.onclick = () => removeWish(b.dataset.rm!));
+}
+
+function showView(v: "check" | "wish") {
+  $("main").hidden = v !== "check";
+  $("wish-view").hidden = v !== "wish";
+  $("tab-check").setAttribute("aria-pressed", String(v === "check"));
+  $("tab-wish").setAttribute("aria-pressed", String(v === "wish"));
+}
+$("tab-check").onclick = () => showView("check");
+$("tab-wish").onclick = () => { renderWishlist(); showView("wish"); };
 
 async function readPage() {
   const status = $("status");
@@ -179,6 +234,7 @@ async function readPage() {
   try {
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
     if (!tab?.id) throw new Error("no tab");
+    page = { url: tab.url };
     const [res] = await chrome.scripting.executeScript({
       target: { tabId: tab.id },
       func: () => {
@@ -215,6 +271,7 @@ async function readPage() {
       tagSize: e.tagSize,
     };
     $("page-title").textContent = title;
+    page.title = title.replace(/\s+[–|-]\s+[^–|-]+$/, "").trim() || title;
     status.innerHTML = e.found.length
       ? ""
       : "No sizes or measurements on this page. Highlight them on the page and open <b>Edit what we read → Re-read</b>, or type them in there.";
@@ -268,8 +325,10 @@ function renderThemes(current: string) {
 }
 chrome.storage.local.get("theme").then(({ theme }) => renderThemes((theme as string) || "noir"));
 
-chrome.storage.local.get("profile").then(({ profile: p }) => {
-  if (p) profile = { ...profile, ...p };
+chrome.storage.local.get(["profile", "wishlist"]).then(({ profile: p, wishlist: w }) => {
+  if (p) profile = { ...profile, ...(p as ProfileInput) };
+  if (Array.isArray(w)) wishlist = w as SavedPiece[];
+  renderWishlist();
   renderProfile();
   renderGarment();
   renderReport();

@@ -320,6 +320,12 @@ export function reportTitle(r: FitReport): { title: string; tone: Tone; sub?: st
     return { title, tone, sub: sized ?? r.headline, cells };
   }
 
+  // With no real measurements, the item's size vs the size they wear is the clearest answer.
+  if (r.usual && (r.estimated?.length ?? 0) === 3) {
+    const a = Math.abs(r.usual.steps);
+    return { title: r.usual.title, tone: a === 0 ? "accent" : a === 1 ? "warn" : "alert", sub: `Size ${r.usual.item}`, cells: [] };
+  }
+
   const c = r.chart;
   if (c?.lines.length) {
     const word = (t: string, you: number, hi: number): [string, Tone] =>
