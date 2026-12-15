@@ -7,6 +7,7 @@ import {
 } from "../../src/lib/measure";
 import { fitReport, reportTitle } from "../../src/lib/fit";
 import { extractFromText, guessCategory } from "../../src/lib/extract";
+import { SIZE_OPTIONS, SizeSystem, usualToLetter } from "../../src/lib/sizechart";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -76,19 +77,30 @@ function saveProfile() {
   chrome.storage.local.set({ profile });
 }
 
-const SIZES = ["XS", "S", "M", "L", "XL", "XXL"] as const;
+const SYSTEMS: SizeSystem[] = ["Letter", "US", "UK", "IT", "EU"];
+const usualLabel = () => profile.usualValue
+  ? ((profile.usualSystem ?? "Letter") === "Letter" ? profile.usualValue : `${profile.usualSystem} ${profile.usualValue}`)
+  : profile.usualSize;
 
 function profileSummary() {
   const body = [profile.bust, profile.waist, profile.hips].filter(Boolean).join(" · ");
-  const bits = [body ? `${body} ${profile.unit}` : null, profile.usualSize ? `usually ${profile.usualSize}` : null].filter(Boolean);
+  const bits = [body ? `${body} ${profile.unit}` : null, usualLabel() ? `usually ${usualLabel()}` : null].filter(Boolean);
   return bits.length ? bits.join(" · ") + " · edit" : "Add your size";
 }
 
 let profileInit = false;
 function renderProfile() {
   $("p-summary").textContent = profileSummary();
-  chips($("p-size"), SIZES, (profile.usualSize ?? "") as (typeof SIZES)[number], (s) => {
-    profile.usualSize = profile.usualSize === s ? undefined : s; saveProfile(); renderProfile(); renderReport();
+  const sys: SizeSystem = profile.usualSystem ?? "Letter";
+  chips($("p-sys"), SYSTEMS, sys, (v) => {
+    profile.usualSystem = v; profile.usualValue = undefined; profile.usualSize = undefined; saveProfile(); renderProfile(); renderReport();
+  });
+  chips($("p-size"), SIZE_OPTIONS[sys], profile.usualValue ?? (sys === "Letter" ? profile.usualSize ?? "" : ""), (v) => {
+    const same = (profile.usualValue ?? profile.usualSize) === v;
+    profile.usualSystem = sys;
+    profile.usualValue = same ? undefined : v;
+    profile.usualSize = same ? undefined : usualToLetter(sys, v);
+    saveProfile(); renderProfile(); renderReport();
   });
   chips($("p-unit"), ["in", "cm"] as const, profile.unit, (unit) => { profile.unit = unit; saveProfile(); renderProfile(); renderReport(); });
   chips($("p-pref"), PREFS, profile.preference, (preference) => { profile.preference = preference; saveProfile(); renderProfile(); renderReport(); });

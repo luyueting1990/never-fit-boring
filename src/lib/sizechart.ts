@@ -177,8 +177,9 @@ export function bestSizeFor(body: Partial<Record<ChartZone, number>>, chart: Siz
 }
 
 /** Compare the item's size with the size the shopper usually wears. */
-export function compareUsualSize(usual: string | undefined, tag: TagSize | undefined) {
+export function compareUsualSize(usual: string | undefined, tag: TagSize | undefined, usualLabel?: string) {
   if (!usual || !tag?.letter) return undefined;
+  const label = usualLabel ?? usual;
   const a = LETTERS.indexOf(usual), b = LETTERS.indexOf(tag.letter);
   if (a < 0 || b < 0) return undefined;
   const steps = b - a; // + = item is bigger than usual
@@ -188,6 +189,37 @@ export function compareUsualSize(usual: string | undefined, tag: TagSize | undef
     : `${steps === 1 ? "One size" : `${steps} sizes`} bigger than you wear.`;
   const note = steps === 0
     ? `This is size ${item}, the size you usually wear.`
-    : `This is size ${item}; you usually wear ${usual}.`;
+    : `This is size ${item}; you usually wear ${label}.`;
   return { usual, item, steps, title, note };
+}
+
+/**
+ * Typical modern US women's body measurements (inches) per letter size, used only when the
+ * shopper gave a usual size but no measurements. Midpoints of common retailer charts.
+ * Vintage labels run smaller than modern ones, which is why this keys off today's sizes.
+ */
+export const STANDARD_BODY: Record<string, { chest: number; waist: number; hips: number }> = {
+  XXS: { chest: 30, waist: 23, hips: 33 },
+  XS: { chest: 31.5, waist: 24.5, hips: 34.5 },
+  S: { chest: 33.5, waist: 26.5, hips: 36.5 },
+  M: { chest: 35.5, waist: 28.5, hips: 38.5 },
+  L: { chest: 38, waist: 31, hips: 41 },
+  XL: { chest: 41, waist: 34, hips: 44 },
+  XXL: { chest: 44, waist: 37, hips: 47 },
+  "3XL": { chest: 47, waist: 40, hips: 50 },
+};
+
+export type SizeSystem = "Letter" | "US" | "UK" | "IT" | "EU";
+export const SIZE_OPTIONS: Record<SizeSystem, string[]> = {
+  Letter: ["XS", "S", "M", "L", "XL", "XXL"],
+  US: ["0", "2", "4", "6", "8", "10", "12", "14", "16"],
+  UK: ["4", "6", "8", "10", "12", "14", "16", "18"],
+  IT: ["36", "38", "40", "42", "44", "46", "48", "50"],
+  EU: ["32", "34", "36", "38", "40", "42", "44", "46"],
+};
+
+/** The shopper's usual size in any system → letter size (approximate for numbers). */
+export function usualToLetter(system: SizeSystem, value: string): string | undefined {
+  if (system === "Letter") return value;
+  return TO_LETTER[system === "EU" ? "EU" : system]?.[value];
 }

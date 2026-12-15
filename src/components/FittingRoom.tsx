@@ -7,6 +7,7 @@ import {
 } from "@/lib/measure";
 import { fitReport, reportTitle } from "@/lib/fit";
 import { applyExtracted, extractFromText, guessCategory } from "@/lib/extract";
+import { SIZE_OPTIONS, SizeSystem, usualToLetter } from "@/lib/sizechart";
 import { SavedPiece, loadSaved, newId, referenceFor, storeSaved, titleFrom } from "@/lib/saved";
 import type { User } from "@supabase/supabase-js";
 import { supabase } from "@/lib/supabase";
@@ -41,7 +42,7 @@ const FIELDS_BY_CATEGORY: Record<Category, { girth: GirthField[]; linear: Linear
 };
 const STRETCHES: Stretch[] = ["none", "slight", "moderate", "high"];
 const PREFS: FitPreference[] = ["fitted", "regular", "relaxed"];
-const SIZES = ["XS", "S", "M", "L", "XL", "XXL"] as const;
+const SYSTEMS: SizeSystem[] = ["Letter", "US", "UK", "IT", "EU"];
 
 
 function num(s: string): number | undefined {
@@ -364,6 +365,8 @@ export default function FittingRoom() {
   const head = reportTitle(report);
   const TONE_CLASS = { accent: "text-accent", warn: "text-warn", alert: "text-alert", muted: "text-muted" } as const;
   const v = { title: head.title, tone: TONE_CLASS[head.tone] };
+  const usualSystem: SizeSystem = profile.usualSystem ?? "Letter";
+  const usualLabel = profile.usualValue ? (usualSystem === "Letter" ? profile.usualValue : `${usualSystem} ${profile.usualValue}`) : profile.usualSize;
   const hasPiece = Object.keys(garment.girth).length + Object.keys(garment.linear).length > 0 || !!garment.model || !!garment.sizeChart || !!garment.tagSize;
   const showPiece = manual || found !== null || !!currentId;
   const fields = FIELDS_BY_CATEGORY[garment.category];
@@ -396,7 +399,7 @@ export default function FittingRoom() {
           <details open={profileOpen} onToggle={(e) => setProfileOpen(e.currentTarget.open)} className="border-y border-line py-4">
             <summary className="flex cursor-pointer list-none items-center justify-between">
               <span className="eyebrow">Your measurements</span>
-              <span className="text-[13px] text-soft">{hasBody || profile.usualSize ? [hasBody ? `${bodyLine} ${u}` : null, profile.usualSize ? `usually ${profile.usualSize}` : null, profile.preference].filter(Boolean).join(" · ") : "Add yours"}</span>
+              <span className="text-[13px] text-soft">{hasBody || profile.usualSize ? [hasBody ? `${bodyLine} ${u}` : null, usualLabel ? `usually ${usualLabel}` : null, profile.preference].filter(Boolean).join(" · ") : "Add yours"}</span>
             </summary>
             <div className="mt-4 space-y-4">
               <Options label="Units" value={profile.unit} options={["in", "cm"] as const} onChange={(unit) => setProfile({ ...profile, unit })} />
@@ -411,13 +414,24 @@ export default function FittingRoom() {
                 <Options label="Fit preference" value={profile.preference} options={PREFS} onChange={(preference) => setProfile({ ...profile, preference })} />
               </div>
               <div>
-                <div className="mb-2 text-[13px] text-muted">Size I usually wear</div>
+                <div className="mb-2 text-[13px] text-muted">Size I usually wear today (in any size system)</div>
                 <Options
-                  label="Usual size"
-                  value={profile.usualSize ?? ""}
-                  options={SIZES}
-                  onChange={(usualSize) => setProfile({ ...profile, usualSize: profile.usualSize === usualSize ? undefined : usualSize })}
+                  label="Size system"
+                  value={usualSystem}
+                  options={SYSTEMS}
+                  onChange={(usualSystem) => setProfile({ ...profile, usualSystem, usualValue: undefined, usualSize: undefined })}
                 />
+                <div className="mt-2">
+                  <Options
+                    label="Usual size"
+                    value={profile.usualValue ?? (usualSystem === "Letter" ? profile.usualSize ?? "" : "")}
+                    options={SIZE_OPTIONS[usualSystem]}
+                    onChange={(v) => {
+                      const same = (profile.usualValue ?? profile.usualSize) === v;
+                      setProfile({ ...profile, usualSystem, usualValue: same ? undefined : v, usualSize: same ? undefined : usualToLetter(usualSystem, v) });
+                    }}
+                  />
+                </div>
               </div>
               <p className="text-[12px] text-muted">Body measurements, all the way around. {user ? "Saved to your account." : "Saved in this browser — sign in to keep them everywhere."}</p>
 

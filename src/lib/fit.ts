@@ -1,7 +1,7 @@
 // Deterministic fit engine. No AI here: every number in the report is computed
 // from measurements the shopper confirmed, and every gap is stated as a gap.
 
-import { compareToChart, compareUsualSize } from "./sizechart";
+import { compareToChart, compareUsualSize, STANDARD_BODY } from "./sizechart";
 import {
   Category, Garment, GirthField, LINEAR_FIELDS, LinearField, Profile, Stretch, round,
 } from "./measure";
@@ -63,6 +63,7 @@ export interface ModelComparison {
 }
 
 export interface FitReport {
+  estimated?: GirthField[]; // body zones filled in from the usual size
   usual?: ReturnType<typeof compareUsualSize>;
   chart?: import("./sizechart").ChartComparison & { tag?: string };
   model?: { size?: string; comparisons: ModelComparison[]; summary: string };
@@ -187,7 +188,20 @@ export function compareToModel(g: Garment, p: Profile): FitReport["model"] {
   return { size: m.size, comparisons, summary };
 }
 
-export function fitReport(g: Garment, p: Profile): FitReport {
+/** Fill missing body measurements from the shopper's usual (modern) size. Returns which zones were estimated. */
+export function withEstimates(p: Profile): { profile: Profile; estimated: GirthField[] } {
+  const std = p.usualSize ? STANDARD_BODY[p.usualSize] : undefined;
+  if (!std) return { profile: p, estimated: [] };
+  const body = { ...p.body };
+  const estimated: GirthField[] = [];
+  for (const z of ["chest", "waist", "hips"] as GirthField[]) {
+    if (body[z] === undefined) { body[z] = std[z]; estimated.push(z); }
+  }
+  return { profile: { ...p, body }, estimated };
+}
+
+export function fitReport(g: Garment, input: Profile): FitReport {
+  const { profile: p, estimated } = withEstimates(input);
   const { critical, secondary } = ZONES_BY_CATEGORY[g.category];
   const zones = [
     ...critical.map((z) => zoneResult(z, true, g, p)),
@@ -280,7 +294,11 @@ export function fitReport(g: Garment, p: Profile): FitReport {
   }
   if (model) unknowns.push("The model comparison is only as good as how the piece looks on the model — snug or loose — in the photos.");
 
-  return { verdict, headline, confidence, zones, favorite: fav, preferenceNote, unknowns, model, chart, usual: compareUsualSize(p.usualSize, g.tagSize) };
+  if (estimated.length) {
+    unknowns.unshift(`Your ${estimated.join(", ")} ${estimated.length > 1 ? "are" : "is"} estimated from your usual size (${p.usualLabel ?? p.usualSize}). Add your measurements for a closer check.`);
+    if (confidence === "high") confidence = "medium";
+  }
+  return { verdict, headline, confidence, zones, favorite: fav, preferenceNote, unknowns, model, chart, usual: compareUsualSize(p.usualSize, g.tagSize, p.usualLabel), estimated };
 }
 
 export type Tone = "accent" | "warn" | "alert" | "muted";

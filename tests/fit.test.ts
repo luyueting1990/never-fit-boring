@@ -249,3 +249,13 @@ test("usual size vs item size", () => {
   const r = fitReport(normalizeGarment({ category: "top", stretch: "none", unit: "in", girth: {}, linear: {}, tagSize: parseTagSize("it size 40") }), normalizeProfile({ unit: "in", preference: "regular", usualSize: "S" }));
   assert.equal(r.usual?.title, "Your usual size.");
 });
+
+test("usual size fills in missing body measurements", () => {
+  const g = normalizeGarment({ category: "top", stretch: "none", unit: "in", girth: { chest: { value: 19, kind: "flat" } }, linear: {} });
+  const r = fitReport(g, normalizeProfile({ unit: "in", preference: "regular", usualSize: "S" }));
+  assert.equal(r.verdict, "likely-fits"); // 38 garment vs ~33.5 estimated bust
+  assert.deepEqual(r.estimated, ["chest", "waist", "hips"]);
+  assert.ok(r.unknowns[0].includes("estimated from your usual size (S)"));
+  const r2 = fitReport(g, normalizeProfile({ unit: "in", preference: "regular", usualSize: "S", bust: 40 }));
+  assert.equal(r2.zones[0].body, 40); // real measurement wins
+});
