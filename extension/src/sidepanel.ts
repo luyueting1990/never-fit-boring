@@ -324,13 +324,11 @@ function renderThemes(current: string) {
   document.documentElement.dataset.theme = current;
   const box = $("themes");
   box.innerHTML = "";
-  for (const [id, label] of THEMES) {
-    const b = document.createElement("button");
-    b.textContent = label;
-    b.setAttribute("aria-pressed", String(id === current));
-    b.onclick = () => { chrome.storage.local.set({ theme: id }); renderThemes(id); };
-    box.appendChild(b);
-  }
+  const sel = document.createElement("select");
+  sel.setAttribute("aria-label", "Theme");
+  for (const [id, label] of THEMES) sel.append(new Option(label, id, false, id === current));
+  sel.onchange = () => { chrome.storage.local.set({ theme: sel.value }); renderThemes(sel.value); };
+  box.appendChild(sel);
 }
 chrome.storage.local.get("theme").then(({ theme }) => renderThemes((theme as string) || "noir"));
 

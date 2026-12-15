@@ -99,19 +99,16 @@ function NumField({ label, value, unit, onChange }: { label: string; value?: num
 
 function ThemePicker({ theme, onChange }: { theme: ThemeId; onChange: (t: ThemeId) => void }) {
   return (
-    <div role="group" aria-label="Theme" className="flex items-center gap-1">
-      {THEMES.map((t) => (
-        <button
-          key={t.id}
-          type="button"
-          aria-pressed={theme === t.id}
-          onClick={() => onChange(t.id)}
-          className={`px-2 py-1 text-[12px] uppercase tracking-[0.14em] ${theme === t.id ? "text-fg border-b border-accent" : "text-muted hover:text-fg"}`}
-        >
-          {t.label}
-        </button>
-      ))}
-    </div>
+    <label className="flex items-center gap-2 text-[12px] uppercase tracking-[0.14em] text-muted">
+      <span className="sr-only">Theme</span>
+      <select
+        value={theme}
+        onChange={(e) => onChange(e.target.value as ThemeId)}
+        className="cursor-pointer border border-line bg-bg px-2 py-1 text-[12px] uppercase tracking-[0.14em] text-fg"
+      >
+        {THEMES.map((t) => <option key={t.id} value={t.id} className="bg-bg text-fg">{t.label}</option>)}
+      </select>
+    </label>
   );
 }
 
