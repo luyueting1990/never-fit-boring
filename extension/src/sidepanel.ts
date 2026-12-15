@@ -46,6 +46,32 @@ function numInput(label: string, unit: Unit, value: number | undefined, on: (v?:
   return wrap;
 }
 
+function heightInput() {
+  const save = (v?: number) => { profile.height = v; saveProfile(); renderReport(); };
+  if (profile.unit === "cm") return numInput("Height", "cm", profile.height, save);
+  const wrap = document.createElement("div");
+  wrap.innerHTML = `<label>Height</label>`;
+  const row = document.createElement("div");
+  row.style.cssText = "display:grid;grid-template-columns:1fr 1fr;gap:8px";
+  const h = profile.height;
+  let ft = h !== undefined ? Math.floor(h / 12) : undefined;
+  let inch = h !== undefined ? Math.round((h - (ft ?? 0) * 12) * 10) / 10 : undefined;
+  const mk = (val: number | undefined, unit: string, on: (v?: number) => void) => {
+    const l = document.createElement("label");
+    l.style.cssText = "display:flex;align-items:baseline;gap:4px";
+    const i = document.createElement("input");
+    i.className = "field"; i.inputMode = "decimal"; i.value = val === undefined ? "" : String(val);
+    i.setAttribute("aria-label", `Height ${unit}`);
+    i.oninput = () => on(num(i.value));
+    l.append(i, Object.assign(document.createElement("span"), { textContent: unit, className: "muted small" }));
+    return l;
+  };
+  const push = () => save(ft === undefined && inch === undefined ? undefined : (ft ?? 0) * 12 + (inch ?? 0));
+  row.append(mk(ft, "ft", (v) => { ft = v; push(); }), mk(inch, "in", (v) => { inch = v; push(); }));
+  wrap.appendChild(row);
+  return wrap;
+}
+
 function saveProfile() {
   chrome.storage.local.set({ profile });
 }
@@ -68,11 +94,12 @@ function renderProfile() {
   chips($("p-pref"), PREFS, profile.preference, (preference) => { profile.preference = preference; saveProfile(); renderProfile(); renderReport(); });
   const grid = $("p-fields");
   grid.innerHTML = "";
-  for (const [k, label] of [["bust", "Bust"], ["waist", "Waist"], ["hips", "Hips"], ["height", "Height"]] as const) {
+  for (const [k, label] of [["bust", "Bust"], ["waist", "Waist"], ["hips", "Hips"]] as const) {
     grid.appendChild(numInput(label, profile.unit, profile[k], (v) => {
       profile[k] = v; saveProfile(); $("p-summary").textContent = profileSummary(); renderReport();
     }));
   }
+  grid.appendChild(heightInput());
   if (!profileInit) {
     profileInit = true;
     $("profile").toggleAttribute("open", !(profile.bust || profile.waist || profile.hips || profile.usualSize));

@@ -64,6 +64,29 @@ function Options<T extends string>({ value, options, onChange, label }: {
   );
 }
 
+/** Height: feet + inches when the profile uses inches (stored as total inches), one box in cm. */
+function HeightField({ value, unit, onChange }: { value?: number; unit: Unit; onChange: (v?: number) => void }) {
+  if (unit === "cm") return <NumField label="Height" unit="cm" value={value} onChange={onChange} />;
+  const ft = value !== undefined ? Math.floor(value / 12) : undefined;
+  const inch = value !== undefined ? Math.round((value - (ft ?? 0) * 12) * 10) / 10 : undefined;
+  const set = (f?: number, i?: number) => onChange(f === undefined && i === undefined ? undefined : (f ?? 0) * 12 + (i ?? 0));
+  return (
+    <div>
+      <span className="text-[13px] text-muted">Height</span>
+      <div className="grid grid-cols-2 gap-3">
+        <label className="flex items-baseline gap-1">
+          <input className="field font-num" inputMode="numeric" aria-label="Height feet" value={ft ?? ""} onChange={(e) => set(num(e.target.value), inch)} />
+          <span className="text-[13px] text-muted">ft</span>
+        </label>
+        <label className="flex items-baseline gap-1">
+          <input className="field font-num" inputMode="decimal" aria-label="Height inches" value={inch ?? ""} onChange={(e) => set(ft, num(e.target.value))} />
+          <span className="text-[13px] text-muted">in</span>
+        </label>
+      </div>
+    </div>
+  );
+}
+
 function NumField({ label, value, unit, onChange }: { label: string; value?: number; unit: Unit; onChange: (v?: number) => void }) {
   return (
     <label className="block">
@@ -381,7 +404,7 @@ export default function FittingRoom() {
                 <NumField label="Bust / chest" unit={u} value={profile.bust} onChange={(bust) => setProfile({ ...profile, bust })} />
                 <NumField label="Waist" unit={u} value={profile.waist} onChange={(waist) => setProfile({ ...profile, waist })} />
                 <NumField label="Hips" unit={u} value={profile.hips} onChange={(hips) => setProfile({ ...profile, hips })} />
-                <NumField label="Height" unit={u} value={profile.height} onChange={(height) => setProfile({ ...profile, height })} />
+                <HeightField unit={u} value={profile.height} onChange={(height) => setProfile({ ...profile, height })} />
               </div>
               <div>
                 <div className="mb-2 text-[13px] text-muted">I like my clothes</div>
