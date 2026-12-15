@@ -359,10 +359,14 @@ export default function FittingRoom() {
 
   const u = profile.unit;
   const hasBody = !!(profile.bust || profile.waist || profile.hips);
+  const chartOnly = report.verdict === "not-enough-info" && !!report.chart?.lines.length;
   const modelOnly = report.verdict === "not-enough-info" && !!report.model?.comparisons.length;
-  const v = modelOnly ? { title: "Compared with the model.", tone: "text-accent" } : VERDICT[report.verdict];
+  const chartTone = report.chart?.lines.some((l) => l.tone === "small") ? "text-alert" : report.chart?.lines.some((l) => l.tone === "edge") ? "text-warn" : "text-accent";
+  const v = chartOnly
+    ? { title: "Compared with the size chart.", tone: chartTone }
+    : modelOnly ? { title: "Compared with the model.", tone: "text-accent" } : VERDICT[report.verdict];
   const anyEase = report.zones.some((z) => z.ease !== undefined);
-  const hasPiece = Object.keys(garment.girth).length + Object.keys(garment.linear).length > 0 || !!garment.model;
+  const hasPiece = Object.keys(garment.girth).length + Object.keys(garment.linear).length > 0 || !!garment.model || !!garment.sizeChart || !!garment.tagSize;
   const showPiece = manual || found !== null || !!currentId;
   const fields = FIELDS_BY_CATEGORY[garment.category];
   const visibleGirth = GIRTH_FIELDS.filter((f) => fields.girth.includes(f) || garment.girth[f]);
@@ -587,6 +591,23 @@ export default function FittingRoom() {
           <p className="mt-1 text-[14px] text-soft">
             {report.preferenceNote ? `${report.preferenceNote} ` : ""}Confidence: {report.confidence}.
           </p>
+
+          {report.chart && (
+            <div className="mt-8 border-y border-line py-5">
+              <div className="eyebrow">Shop size chart{report.chart.tag ? ` · item is ${report.chart.tag}` : ""}</div>
+              <p className="mt-2 text-[15px]">{report.chart.summary}</p>
+              {report.chart.lines.length > 0 && (
+                <ul className="mt-3 space-y-1 text-[14px] text-soft">
+                  {report.chart.lines.map((l) => (
+                    <li key={l.zone}>
+                      <span className="capitalize text-fg">{l.zone}</span>: you {fmt(l.you, u)}, size fits {fmt(l.range[0], u)}–{fmt(l.range[1], u)} —{" "}
+                      <span className={l.tone === "in" ? "text-accent" : l.tone === "small" ? "text-alert" : "text-warn"}>{l.note}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          )}
 
           {report.model && (
             <div className="mt-8 border-y border-line py-5">

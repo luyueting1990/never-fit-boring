@@ -180,3 +180,44 @@ test("merge local and account pieces", () => {
   assert.deepEqual(merged.map((p) => p.id), ["b", "c", "a"]);
   assert.deepEqual(toUpload.map((p) => p.id), ["a"]);
 });
+
+import { parseSizeChart, parseTagSize, compareToChart } from "../src/lib/sizechart";
+
+const CHART_HTML = `<div><h3>Description</h3><p>It size 40</p>
+<h3>Size guide</h3><span>Inches</span><span>Centimeters</span>
+<table><tr><th>Size</th><th>Chest (in)</th><th>Waist (in)</th><th>Hip (in)</th><th>Length (in)</th></tr>
+<tr><td>XS</td><td>32-34</td><td>24-26</td><td>34-36</td><td>26</td></tr>
+<tr><td>S</td><td>34-36</td><td>26-28</td><td>36-38</td><td>26.5</td></tr>
+<tr><td>M</td><td>36-38</td><td>28-30</td><td>38-40</td><td>27</td></tr>
+<tr><td>L</td><td>38-40</td><td>30-32</td><td>40-42</td><td>27.5</td></tr></table>
+<table><tr><th>Size</th><th>Chest (cm)</th><th>Waist (cm)</th><th>Hip (cm)</th><th>Length (cm)</th></tr>
+<tr><td>XS</td><td>81-86</td><td>61-66</td><td>86-91</td><td>66</td></tr>
+<tr><td>S</td><td>86-91</td><td>66-71</td><td>91-97</td><td>67.3</td></tr></table></div>`;
+
+test("size chart + tag size from a shop page", () => {
+  const { text } = htmlToListingText(CHART_HTML);
+  const e = extractFromText(text);
+  assert.equal(e.tagSize?.raw, "IT 40");
+  assert.equal(e.tagSize?.letter, "S");
+  assert.deepEqual(e.sizeChart?.rows.map((r) => r.size), ["XS", "S", "M", "L"]);
+  assert.deepEqual(e.sizeChart?.rows[1].chest, [34, 36]); // inch table preferred
+  assert.equal(e.girth.chest, undefined); // chart numbers are not garment measurements
+  assert.equal(e.linear.length, undefined);
+  const g = normalizeGarment({ category: "top", stretch: "none", unit: "in", girth: e.girth, linear: e.linear, sizeChart: e.sizeChart, tagSize: e.tagSize });
+  const r = fitReport(g, profile); // 34 / 27 / 37
+  assert.ok(r.headline.includes("size chart"));
+  assert.equal(r.chart?.lines.length, 3);
+  assert.ok(r.chart!.lines.every((l) => l.tone === "in"));
+  assert.ok(r.chart!.summary.includes("IT 40 (about S)"));
+});
+
+test("tag sizes and cm chart", () => {
+  assert.equal(parseTagSize("tagged size m, fits small")?.value, "M");
+  assert.equal(parseTagSize("size: uk 10")?.letter, "M");
+  assert.equal(parseTagSize("no sizing here"), undefined);
+  const c = parseSizeChart("size | bust (cm) | waist (cm)\nS | 86-91 | 66-71\nM | 91-97 | 71-76");
+  assert.ok(Math.abs(c!.rows[0].chest![0] - 33.86) < 0.01);
+  const cmp = compareToChart({ chest: 40, waist: 30 }, parseSizeChart("size | chest | waist\nS | 34-36 | 26-28\nM | 36-38 | 28-30")!, parseTagSize("size S"));
+  assert.ok(cmp.lines.find((l) => l.zone === "chest")!.tone === "small");
+  assert.ok(cmp.summary.includes("too small"));
+});

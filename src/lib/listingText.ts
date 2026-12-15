@@ -42,6 +42,7 @@ export function htmlToListingText(html: string): { title?: string; text: string 
   const body = decodeEntities(
     html
       .replace(/<(script|style|noscript|svg|template)[\s\S]*?<\/\1>/gi, " ")
+      .replace(/<\/t[dh]>/gi, " | ") // keep table cells apart so size charts stay readable
       .replace(/<br\s*\/?>|<\/(p|div|li|tr|h\d)>/gi, "\n")
       .replace(/<[^>]+>/g, " "),
   )

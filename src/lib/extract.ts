@@ -5,6 +5,7 @@
 // An LLM extractor can replace this later; it must return the same shape.
 
 import { GarmentInput, GirthField, LinearField, ModelInfo, Stretch, Unit } from "./measure";
+import { parseSizeChart, parseTagSize, SizeChart, TagSize } from "./sizechart";
 
 export interface Extracted {
   unit?: Unit;
@@ -13,6 +14,8 @@ export interface Extracted {
   stretch?: Stretch;
   material?: string;
   model?: ModelInfo; // inches
+  sizeChart?: SizeChart;
+  tagSize?: TagSize;
   found: string[]; // human-readable list of what was matched
 }
 
@@ -84,9 +87,14 @@ const RULES: Rule[] = [
 export function extractFromText(text: string): Extracted {
   const all = text.toLowerCase().replace(/[“”″]/g, '"').replace(/[’′]/g, "'");
   // Model details are read separately so "model's bust 32" isn't taken as the garment's chest.
-  const split = splitModelText(all);
+  // Size-chart tables (cells joined with "|") describe body sizes, not this garment: read them separately.
+  const sizeChart = parseSizeChart(all);
+  const tagSize = parseTagSize(all.split("\n").filter((l) => !l.includes("|")).join("\n"));
+  const split = splitModelText(all.split("\n").filter((l) => !l.includes("|")).join("\n"));
   const t = split.rest;
-  const out: Extracted = { girth: {}, linear: {}, found: [], model: extractModel(split.model) };
+  const out: Extracted = { girth: {}, linear: {}, found: [], model: extractModel(split.model), sizeChart, tagSize };
+  if (tagSize) out.found.push(`size: ${tagSize.raw}${tagSize.letter && tagSize.letter !== tagSize.value ? ` (about ${tagSize.letter})` : ""}`);
+  if (sizeChart) out.found.push(`size chart: ${sizeChart.rows.map((r) => r.size).join(", ")}`);
   if (out.model) {
     const r = (v?: number) => (v === undefined ? "?" : String(Math.round(v * 10) / 10));
     const bits = [
@@ -157,6 +165,8 @@ export function applyExtracted(g: GarmentInput, e: Extracted): GarmentInput {
     stretch: e.stretch ?? g.stretch,
     material: e.material ?? g.material,
     model: e.model,
+    sizeChart: e.sizeChart,
+    tagSize: e.tagSize,
     girth: { ...g.girth, ...e.girth },
     linear: { ...g.linear, ...e.linear },
   };

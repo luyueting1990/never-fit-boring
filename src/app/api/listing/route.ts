@@ -79,28 +79,29 @@ export async function POST(req: Request) {
   if (!u) return Response.json({ error: "That doesn't look like a public web link." }, { status: 400 });
 
   try {
-    // Shopify product JSON first (clean title + description).
+    // Shopify product JSON: a clean title + description. The page itself is still read
+    // below, because size guides usually live in the theme, not the description.
+    let shop: { title?: string; text: string } | null = null;
     const sj = shopifyJsonUrl(u);
     if (sj) {
       const s = await fetchSafe(new URL(sj)).catch(() => null);
       if (s?.ok && s.type.includes("json")) {
         try {
           const p = JSON.parse(s.body).product;
-          if (p?.body_html) {
-            const { text } = htmlToListingText(`<div>${p.body_html}</div>`);
-            return Response.json({ title: p.title, text, source: "shopify" });
-          }
+          if (p?.body_html) shop = { title: p.title, text: htmlToListingText(`<div>${p.body_html}</div>`).text };
         } catch {}
       }
     }
 
-    const r = await fetchSafe(u);
-    if (!r.ok || !r.body) {
-      return Response.json({ error: "blocked", status: r.status }, { status: 502 });
+    const r = await fetchSafe(u).catch(() => null);
+    const page = r?.ok && r.body ? htmlToListingText(r.body) : null;
+    if (shop) {
+      return Response.json({ title: shop.title, text: [shop.text, page?.text ?? ""].join("\n"), source: "shopify" });
     }
-    const { title, text } = htmlToListingText(r.body);
-    if (text.length < 80) return Response.json({ error: "blocked", status: r.status }, { status: 502 });
-    return Response.json({ title, text, source: "page" });
+    if (!page || page.text.length < 80) {
+      return Response.json({ error: "blocked", status: r?.status }, { status: 502 });
+    }
+    return Response.json({ title: page.title, text: page.text, source: "page" });
   } catch {
     return Response.json({ error: "blocked" }, { status: 502 });
   }

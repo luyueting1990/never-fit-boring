@@ -54,6 +54,8 @@ export interface ModelInfo {
 
 export interface GarmentInput {
   model?: ModelInfo;
+  sizeChart?: import("./sizechart").SizeChart; // shop's body-size chart (inches)
+  tagSize?: import("./sizechart").TagSize; // the item's labelled size
   category: Category;
   stretch: Stretch;
   unit: Unit;
@@ -65,6 +67,8 @@ export interface GarmentInput {
 /** Normalized garment: inches, girths as circumference. */
 export interface Garment {
   model?: ModelInfo;
+  sizeChart?: import("./sizechart").SizeChart;
+  tagSize?: import("./sizechart").TagSize;
   category: Category;
   stretch: Stretch;
   material?: string;
@@ -85,7 +89,7 @@ export function normalizeGarment(g: GarmentInput): Garment {
     const v = g.linear[f];
     if (v !== undefined && Number.isFinite(v) && v > 0) linear[f] = toInches(v, g.unit);
   }
-  return { category: g.category, stretch: g.stretch, material: g.material, girth, linear, model: g.model };
+  return { category: g.category, stretch: g.stretch, material: g.material, girth, linear, model: g.model, sizeChart: g.sizeChart, tagSize: g.tagSize };
 }
 
 // ---------- Profile ----------

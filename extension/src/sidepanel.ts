@@ -105,10 +105,13 @@ function renderReport() {
   const ease = (x: number) => `${x >= 0 ? "+" : "−"}${Math.round(Math.abs(u === "cm" ? x * 2.54 : x) * 10) / 10}${u === "in" ? "″" : " cm"}`;
   $("report").innerHTML = `
     <div class="verdict v-${r.verdict}">
-      <div class="headline">${r.verdict === "not-enough-info" && r.model?.comparisons.length ? "Compared with the model." : T[r.verdict]}</div>
+      <div class="headline">${r.verdict === "not-enough-info" && r.chart?.lines.length ? "Compared with the size chart." : r.verdict === "not-enough-info" && r.model?.comparisons.length ? "Compared with the model." : T[r.verdict]}</div>
       <div class="sub">${esc(r.headline)}</div>
       <div class="small muted">${r.preferenceNote ? esc(r.preferenceNote) + " " : ""}Confidence: ${r.confidence}.</div>
     </div>
+    ${r.chart ? `<h3>Shop size chart${r.chart.tag ? " · item is " + esc(r.chart.tag) : ""}</h3>
+      <div class="sub">${esc(r.chart.summary)}</div>
+      <ul>${r.chart.lines.map((l) => `<li><b>${l.zone}</b>: you ${fmt(l.you, u)}, size fits ${fmt(l.range[0], u)}–${fmt(l.range[1], u)} — ${esc(l.note)}</li>`).join("")}</ul>` : ""}
     ${r.model ? `<h3>You vs the model${r.model.size ? " · wearing " + esc(r.model.size) : ""}</h3>
       <div class="sub">${esc(r.model.summary)}</div>
       <ul>${r.model.comparisons.map((c) => `<li><b>${c.zone}</b>: you ${fmt(c.you, u)}, model ${fmt(c.model, u)} — ${esc(c.note)}</li>`).join("")}</ul>` : ""}
@@ -132,7 +135,14 @@ async function readPage() {
       target: { tabId: tab.id },
       func: () => {
         const sel = window.getSelection()?.toString().trim();
-        return { text: sel && sel.length > 10 ? sel : document.body.innerText.slice(0, 60000), selected: !!(sel && sel.length > 10), title: document.title };
+        // Size-guide tables are often inside closed accordions, so read every table's cells directly.
+        const tables = Array.from(document.querySelectorAll("table"))
+          .map((tb) => Array.from(tb.querySelectorAll("tr"))
+            .map((tr) => Array.from(tr.querySelectorAll("th,td")).map((c) => (c.textContent || "").trim()).join(" | "))
+            .join("\n"))
+          .join("\n");
+        const body = document.body.innerText.replace(/[^\S\n]*\t[^\S\n]*/g, " | ");
+        return { text: sel && sel.length > 10 ? sel : `${body}\n${tables}`.slice(0, 80000), selected: !!(sel && sel.length > 10), title: document.title };
       },
     });
     const { text, selected, title } = res.result as { text: string; selected: boolean; title: string };
@@ -145,6 +155,8 @@ async function readPage() {
       girth: e.girth,
       linear: e.linear,
       model: e.model,
+      sizeChart: e.sizeChart,
+      tagSize: e.tagSize,
     };
     $("page-title").textContent = title;
     status.innerHTML = e.found.length

@@ -1,6 +1,7 @@
 // Deterministic fit engine. No AI here: every number in the report is computed
 // from measurements the shopper confirmed, and every gap is stated as a gap.
 
+import { compareToChart } from "./sizechart";
 import {
   Category, Garment, GirthField, LINEAR_FIELDS, LinearField, Profile, Stretch, round,
 } from "./measure";
@@ -62,6 +63,7 @@ export interface ModelComparison {
 }
 
 export interface FitReport {
+  chart?: import("./sizechart").ChartComparison & { tag?: string };
   model?: { size?: string; comparisons: ModelComparison[]; summary: string };
   verdict: Verdict;
   headline: string;
@@ -262,11 +264,20 @@ export function fitReport(g: Garment, p: Profile): FitReport {
     confidence = "medium"; // shoulders remain unknown for tops
   }
 
+  const chart = g.sizeChart
+    ? { ...compareToChart({ chest: p.body.chest, waist: p.body.waist, hips: p.body.hips }, g.sizeChart, g.tagSize), tag: g.tagSize?.raw }
+    : g.tagSize
+      ? { lines: [], summary: `The item is size ${g.tagSize.raw}${g.tagSize.letter && g.tagSize.letter !== g.tagSize.value ? ` (about ${g.tagSize.letter})` : ""}. No size chart or measurements to compare with.`, tag: g.tagSize.raw }
+      : undefined;
+  if (verdict === "not-enough-info" && chart?.lines.length) {
+    headline = "No garment measurements, so this compares you with the shop's size chart.";
+  }
+  if (chart?.lines.length) unknowns.push("A size chart shows the body each size is made for, not this piece's own measurements — vintage sizing can differ.");
   const model = compareToModel(g, p);
-  if (verdict === "not-enough-info" && model?.comparisons.length) {
+  if (verdict === "not-enough-info" && model?.comparisons.length && !chart?.lines.length) {
     headline = "No garment measurements, so this compares you with the model in the photos.";
   }
   if (model) unknowns.push("The model comparison is only as good as how the piece looks on the model — snug or loose — in the photos.");
 
-  return { verdict, headline, confidence, zones, favorite: fav, preferenceNote, unknowns, model };
+  return { verdict, headline, confidence, zones, favorite: fav, preferenceNote, unknowns, model, chart };
 }
