@@ -7,6 +7,7 @@ import {
 } from "@/lib/measure";
 import { Band, fitReport, FitReport } from "@/lib/fit";
 import { applyExtracted, extractFromText } from "@/lib/extract";
+import { SavedPiece, loadSaved, newId, referenceFor, storeSaved, titleFrom } from "@/lib/saved";
 
 const PROFILE_KEY = "nfb.profile.v1";
 const THEME_KEY = "nfb.theme";
@@ -106,6 +107,9 @@ export default function FittingRoom() {
   const [paste, setPaste] = useState("");
   const [found, setFound] = useState<string[] | null>(null);
   const [loaded, setLoaded] = useState(false);
+  const [saved, setSaved] = useState<SavedPiece[]>([]);
+  const [currentId, setCurrentId] = useState<string | null>(null);
+  const [sourceUrl, setSourceUrl] = useState<string | null>(null);
 
   useEffect(() => {
     try {
@@ -113,6 +117,7 @@ export default function FittingRoom() {
       // Hydrate from localStorage after mount (avoids SSR mismatch). Moves to Supabase later.
       // eslint-disable-next-line react-hooks/set-state-in-effect
       if (raw) setProfile({ ...emptyProfile, ...JSON.parse(raw) });
+      setSaved(loadSaved());
       const t = localStorage.getItem(THEME_KEY) as ThemeId | null;
       if (t && THEMES.some((x) => x.id === t)) setTheme(t);
     } catch {}
@@ -128,7 +133,47 @@ export default function FittingRoom() {
     try { localStorage.setItem(THEME_KEY, theme); } catch {}
   }, [theme, loaded]);
 
-  const report = useMemo(() => fitReport(normalizeGarment(garment), normalizeProfile(profile)), [garment, profile]);
+  const reference = useMemo(() => referenceFor(saved, garment.category, currentId ?? undefined), [saved, garment.category, currentId]);
+  const report = useMemo(
+    () => fitReport(normalizeGarment(garment), normalizeProfile({ ...profile, favorite: reference?.garment })),
+    [garment, profile, reference],
+  );
+  const current = saved.find((p) => p.id === currentId);
+
+  const updateSaved = (fn: (list: SavedPiece[]) => SavedPiece[]) =>
+    setSaved((list) => { const next = fn(list); storeSaved(next); return next; });
+
+  const savePiece = () => {
+    if (current) {
+      updateSaved((list) => list.map((p) => (p.id === current.id ? { ...p, garment, report, title: listingTitle ?? p.title } : p)));
+      return;
+    }
+    const piece: SavedPiece = {
+      id: newId(),
+      title: listingTitle ?? titleFrom(paste),
+      url: sourceUrl ?? undefined,
+      savedAt: new Date().toISOString(),
+      garment,
+      report,
+      fitsMe: false,
+    };
+    updateSaved((list) => [piece, ...list]);
+    setCurrentId(piece.id);
+  };
+  const toggleFitsMe = (id: string) => updateSaved((list) => list.map((p) => (p.id === id ? { ...p, fitsMe: !p.fitsMe } : p)));
+  const removePiece = (id: string) => {
+    updateSaved((list) => list.filter((p) => p.id !== id));
+    if (currentId === id) setCurrentId(null);
+  };
+  const openPiece = (p: SavedPiece) => {
+    setGarment(p.garment);
+    setCurrentId(p.id);
+    setListingTitle(p.title);
+    setSourceUrl(p.url ?? null);
+    setFound(null);
+    setBlocked(false);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
 
   const setGirth = (f: GirthField, value?: number, kind?: GirthKind) =>
     setGarment((g) => {
@@ -158,6 +203,8 @@ export default function FittingRoom() {
 
   const runExtract = async () => {
     setBlocked(false);
+    setCurrentId(null);
+    setSourceUrl(isLink ? paste.trim() : null);
     if (!isLink) { setListingTitle(null); applyText(paste); return; }
     setBusy(true);
     setFound(null);
@@ -183,6 +230,7 @@ export default function FittingRoom() {
   const modelOnly = report.verdict === "not-enough-info" && !!report.model?.comparisons.length;
   const v = modelOnly ? { title: "Compared with the model.", tone: "text-accent" } : VERDICT[report.verdict];
   const anyEase = report.zones.some((z) => z.ease !== undefined);
+  const hasPiece = Object.keys(garment.girth).length + Object.keys(garment.linear).length > 0 || !!garment.model;
   const ease = (x: number) => `${x >= 0 ? "+" : "−"}${round(Math.abs(fromInches(x, u)))}${u === "in" ? "″" : " cm"}`;
   const bodyLine = [profile.bust, profile.waist, profile.hips].filter(Boolean).join(" · ");
 
@@ -216,6 +264,39 @@ export default function FittingRoom() {
               <p className="text-[12px] text-muted">Body measurements, all the way around. Saved only in this browser.</p>
             </div>
           </details>
+
+          {saved.length > 0 && (
+            <details className="border-b border-line py-4" open>
+              <summary className="flex cursor-pointer list-none items-center justify-between">
+                <span className="eyebrow">Saved pieces</span>
+                <span className="text-[13px] text-soft">{saved.length} saved · {saved.filter((p) => p.fitsMe).length} fit me</span>
+              </summary>
+              <ul className="mt-3 divide-y divide-line">
+                {saved.map((p) => (
+                  <li key={p.id} className={`py-3 ${p.id === currentId ? "opacity-100" : ""}`}>
+                    <div className="flex items-start justify-between gap-3">
+                      <button type="button" onClick={() => openPiece(p)} className="min-w-0 text-left">
+                        <div className="truncate font-display text-[17px] leading-snug">{p.title}</div>
+                        <div className="text-[13px] text-soft">
+                          <span className={VERDICT[p.report.verdict].tone}>{VERDICT[p.report.verdict].title}</span> {p.report.headline}
+                        </div>
+                        <div className="text-[12px] text-muted">
+                          {p.garment.category} · saved {new Date(p.savedAt).toLocaleDateString()}{p.fitsMe ? " · fits me — used as your reference" : ""}
+                        </div>
+                      </button>
+                      <div className="flex shrink-0 gap-3 text-[12px] uppercase tracking-[0.1em]">
+                        {p.url && <a href={p.url} target="_blank" rel="noreferrer" className="text-muted hover:text-fg">Listing</a>}
+                        <button type="button" onClick={() => toggleFitsMe(p.id)} className={p.fitsMe ? "text-accent" : "text-muted hover:text-fg"} aria-pressed={p.fitsMe}>
+                          Fits me
+                        </button>
+                        <button type="button" onClick={() => removePiece(p.id)} className="text-muted hover:text-alert">Remove</button>
+                      </div>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </details>
+          )}
 
           <div className="eyebrow mt-10">The piece</div>
           <label className="mt-3 block">
@@ -327,7 +408,7 @@ export default function FittingRoom() {
 
           {report.favorite.length > 0 && (
             <div className="mt-6">
-              <div className="eyebrow">Against your favourite piece</div>
+              <div className="eyebrow">Against your saved piece{reference ? ` · ${reference.title}` : ""}</div>
               <ul className="mt-2 space-y-1 text-[14px] text-soft">
                 {report.favorite.map((f) => <li key={f.field}><span className="capitalize">{f.field}</span>: {f.note}</li>)}
               </ul>
@@ -342,7 +423,15 @@ export default function FittingRoom() {
           </div>
 
           <div className="mt-8 flex flex-wrap gap-3">
-            <button type="button" className="btn-accent" disabled title="AI try-on is coming next">See it on me · soon</button>
+            <button type="button" className="btn-accent" onClick={savePiece} disabled={!hasPiece}>
+              {current ? "Update saved piece" : "Save to my profile"}
+            </button>
+            {current && (
+              <button type="button" className="btn-line" aria-pressed={current.fitsMe} onClick={() => toggleFitsMe(current.id)}>
+                {current.fitsMe ? "✓ Fits me" : "I own it — it fits"}
+              </button>
+            )}
+            <button type="button" className="btn-line" disabled title="AI try-on is coming next">See it on me · soon</button>
           </div>
           <p className="mt-4 text-[12px] text-muted">
             Estimates from flat measurements. A try-on preview will show appearance, not physical fit.

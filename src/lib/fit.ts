@@ -134,10 +134,11 @@ function compareFavorite(g: Garment, p: Profile): FavoriteComparison[] {
     if (a === undefined || b === undefined) continue;
     const diff = a - b;
     const abs = round(Math.abs(diff));
+    const [more, less] = f === "shoulder" ? ["wider", "narrower"]
+      : f === "chest" || f === "waist" || f === "hips" ? ["bigger", "smaller"] : ["longer", "shorter"];
     const note =
-      Math.abs(diff) <= 0.5 ? "about the same as your favorite"
-        : diff > 0 ? `${abs} in bigger/longer than your favorite`
-          : `${abs} in smaller/shorter than your favorite`;
+      Math.abs(diff) <= 0.5 ? "about the same as your piece that fits"
+        : `${abs} in ${diff > 0 ? more : less} than your piece that fits`;
     out.push({ field: f, garment: a, favorite: b, diff, note });
   }
   return out;
