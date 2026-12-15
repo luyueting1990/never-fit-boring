@@ -26,12 +26,12 @@ const LL: Record<LinearField, string> = { length: "Length", shoulder: "Shoulder"
 const num = (s: string) => (s.trim() === "" || !Number.isFinite(Number(s)) ? undefined : Number(s));
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 
-function chips<T extends string>(el: HTMLElement, options: readonly T[], value: T, on: (v: T) => void) {
+function chips<T extends string>(el: HTMLElement, options: readonly T[], value: T, on: (v: T) => void, labels?: Partial<Record<T, string>>) {
   el.innerHTML = "";
   for (const o of options) {
     const b = document.createElement("button");
     b.className = "chip";
-    b.textContent = o;
+    b.textContent = labels?.[o] ?? o;
     b.setAttribute("aria-pressed", String(o === value));
     b.onclick = () => { on(o); };
     el.appendChild(b);
@@ -97,7 +97,7 @@ function renderProfile() {
   const sys: SizeSystem = profile.usualSystem ?? "Letter";
   chips($("p-sys"), SYSTEMS, sys, (v) => {
     profile.usualSystem = v; profile.usualValue = undefined; profile.usualSize = undefined; saveProfile(); renderProfile(); renderReport();
-  });
+  }, { Letter: "XS–XXL" });
   chips($("p-size"), SIZE_OPTIONS[sys], profile.usualValue ?? (sys === "Letter" ? profile.usualSize ?? "" : ""), (v) => {
     const same = (profile.usualValue ?? profile.usualSize) === v;
     profile.usualSystem = sys;

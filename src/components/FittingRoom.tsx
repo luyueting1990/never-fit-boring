@@ -51,13 +51,13 @@ function num(s: string): number | undefined {
   return Number.isFinite(n) ? n : undefined;
 }
 
-function Options<T extends string>({ value, options, onChange, label }: {
-  value: T; options: readonly T[]; onChange: (v: T) => void; label: string;
+function Options<T extends string>({ value, options, onChange, label, labels }: {
+  value: T; options: readonly T[]; onChange: (v: T) => void; label: string; labels?: Partial<Record<T, string>>;
 }) {
   return (
     <div role="group" aria-label={label} className="flex flex-wrap gap-2">
       {options.map((o) => (
-        <button key={o} type="button" className="opt" aria-pressed={value === o} onClick={() => onChange(o)}>
+        <button key={labels?.[o] ?? o} type="button" className="opt" aria-pressed={value === o} onClick={() => onChange(o)}>
           {o}
         </button>
       ))}
@@ -419,6 +419,7 @@ export default function FittingRoom() {
                   label="Size system"
                   value={usualSystem}
                   options={SYSTEMS}
+                  labels={{ Letter: "XS–XXL" }}
                   onChange={(usualSystem) => setProfile({ ...profile, usualSystem, usualValue: undefined, usualSize: undefined })}
                 />
                 <div className="mt-2">
