@@ -264,7 +264,12 @@ async function readPage() {
       },
     });
     const { text, selected, title, image } = res.result as { text: string; selected: boolean; title: string; image?: string };
-    page.image = image && /^https:\/\//.test(image) ? image : undefined;
+    // Many shops (Shopify) give the share photo as http://; the same file is served over https.
+    const img = image?.replace(/^http:\/\//, "https://");
+    page.image = img && /^https:\/\//.test(img) ? img : undefined;
+    // Fill in the photo for a wishlist item saved before it had one.
+    const w = wishlist.find((x) => x.url === page.url && !x.image);
+    if (w && page.image) { w.image = page.image; storeWishlist(); renderWishlist(); }
     const e = extractFromText(text);
     const guessed = guessCategory(`${title}\n${text.slice(0, 400)}`);
     if (guessed) garment.category = guessed;
