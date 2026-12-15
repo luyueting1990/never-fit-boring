@@ -5,7 +5,7 @@ import {
   Category, FitPreference, GarmentInput, GIRTH_FIELDS, GirthField, LINEAR_FIELDS, LinearField,
   ProfileInput, Stretch, Unit, fmt, normalizeGarment, normalizeProfile,
 } from "../../src/lib/measure";
-import { fitReport, reportTitle } from "../../src/lib/fit";
+import { fitReport, reportTitle, shortAnswer } from "../../src/lib/fit";
 import { extractFromText, guessCategory } from "../../src/lib/extract";
 import { SIZE_OPTIONS, SizeSystem, usualToLetter } from "../../src/lib/sizechart";
 import { newId, type SavedPiece } from "../../src/lib/saved";
@@ -14,7 +14,7 @@ const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as 
 
 let profile: ProfileInput = { unit: "in", preference: "regular" };
 let garment: GarmentInput = { category: "top", stretch: "none", unit: "in", girth: {}, linear: {} };
-let page: { url?: string; title?: string } = {};
+let page: { url?: string; title?: string; image?: string } = {};
 let wishlist: SavedPiece[] = [];
 
 const CATEGORIES: Category[] = ["top", "dress", "outerwear", "pants", "skirt"];
@@ -189,7 +189,7 @@ function storeWishlist() { chrome.storage.local.set({ wishlist }); }
 
 function addWish() {
   const report = fitReport(normalizeGarment(garment), normalizeProfile(profile));
-  wishlist = [{ id: newId(), title: page.title || "Untitled item", url: page.url, savedAt: new Date().toISOString(), garment, report, fitsMe: false }, ...wishlist];
+  wishlist = [{ id: newId(), title: page.title || "Untitled item", url: page.url, image: page.image, savedAt: new Date().toISOString(), garment, report, fitsMe: false }, ...wishlist];
   storeWishlist(); renderReport(); renderWishlist();
 }
 function removeWish(id: string) {
@@ -207,12 +207,16 @@ function renderWishlist() {
   const cls = (t: string) => (t === "accent" ? "ok" : t === "alert" ? "bad" : t === "warn" ? "warnc" : "");
   box.innerHTML = wishlist.map((w) => {
     // Re-check with today's profile so the answer stays current.
-    const h = reportTitle(fitReport(normalizeGarment(w.garment), normalizeProfile(profile)));
+    const a = shortAnswer(fitReport(normalizeGarment(w.garment), normalizeProfile(profile)));
     const host = w.url ? new URL(w.url).hostname.replace(/^www\./, "") : "";
+    const pic = w.image ? `<img src="${esc(w.image)}" alt="" loading="lazy">` : `<div class="noimg"></div>`;
     return `<div class="wish" data-id="${w.id}">
-      <a data-open="${esc(w.url ?? "")}">${esc(w.title)}</a>
-      <div class="row"><span class="${cls(h.tone)}">${esc(h.title)}</span><span>${esc(host)}</span></div>
-      <div class="row"><span>${new Date(w.savedAt).toLocaleDateString()}</span><button class="rm" data-rm="${w.id}">Remove</button></div>
+      <a class="thumb" data-open="${esc(w.url ?? "")}" aria-label="Open ${esc(w.title)}">${pic}</a>
+      <div class="info">
+        <a class="name" data-open="${esc(w.url ?? "")}">${esc(w.title)}</a>
+        <div class="ans ${cls(a.tone)}">${esc(a.word)}</div>
+        <div class="row"><span>${esc(host)}</span><button class="rm" data-rm="${w.id}" aria-label="Remove ${esc(w.title)}">Remove</button></div>
+      </div>
     </div>`;
   }).join("");
   box.querySelectorAll<HTMLElement>("[data-open]").forEach((a) => a.onclick = () => { if (a.dataset.open) chrome.tabs.create({ url: a.dataset.open }); });
@@ -252,10 +256,15 @@ async function readPage() {
         clone.querySelectorAll("script,style,noscript,svg,template,table").forEach((n) => n.remove());
         clone.querySelectorAll("p,div,li,h1,h2,h3,h4,h5,h6,br,section,details,summary,dd,dt").forEach((n) => n.append("\n"));
         const hidden = (clone.textContent || "").replace(/[^\S\n]+/g, " ").replace(/\n\s*\n+/g, "\n");
-        return { text: sel && sel.length > 10 ? sel : `${body}\n${tables}\n${hidden}`.slice(0, 120000), selected: !!(sel && sel.length > 10), title: document.title };
+        // Product photo: the page's share image, else the largest image on screen.
+        const og = document.querySelector<HTMLMetaElement>('meta[property="og:image"], meta[name="twitter:image"]')?.content;
+        const big = Array.from(document.images).filter((i) => i.naturalWidth >= 200).sort((a, b) => b.naturalWidth * b.naturalHeight - a.naturalWidth * a.naturalHeight)[0]?.currentSrc;
+        const image = og ? new URL(og, location.href).href : big;
+        return { image, text: sel && sel.length > 10 ? sel : `${body}\n${tables}\n${hidden}`.slice(0, 120000), selected: !!(sel && sel.length > 10), title: document.title };
       },
     });
-    const { text, selected, title } = res.result as { text: string; selected: boolean; title: string };
+    const { text, selected, title, image } = res.result as { text: string; selected: boolean; title: string; image?: string };
+    page.image = image && /^https:\/\//.test(image) ? image : undefined;
     const e = extractFromText(text);
     const guessed = guessCategory(`${title}\n${text.slice(0, 400)}`);
     if (guessed) garment.category = guessed;

@@ -355,3 +355,19 @@ export function reportTitle(r: FitReport): { title: string; tone: Tone; sub?: st
   }
   return { title: "No sizes found.", tone: "muted", sub: "Add measurements under Edit.", cells: [] };
 }
+
+/** A one- or two-word answer for lists (wishlist, saved pieces). */
+export function shortAnswer(r: FitReport): { word: string; tone: Tone } {
+  const h = reportTitle(r);
+  const map: Record<string, string> = {
+    "Likely fits.": "Fits", "Should fit.": "Fits", "May be tight.": "Tight", "Too small.": "Too small",
+    "Likely too small.": "Too small", "Likely loose.": "Loose", "Close fit.": "Close", "Your usual size.": "Your size",
+    "Like in the photos.": "Like photos", "Snugger than in the photos.": "Snug", "No sizes found.": "No sizes",
+  };
+  if (map[h.title]) return { word: map[h.title], tone: h.tone };
+  if (r.usual && r.usual.steps !== 0) {
+    const n = Math.abs(r.usual.steps);
+    return { word: `${n} size${n > 1 ? "s" : ""} ${r.usual.steps > 0 ? "up" : "down"}`, tone: h.tone };
+  }
+  return { word: h.title.replace(/\.$/, ""), tone: h.tone };
+}

@@ -8,6 +8,7 @@ export interface SavedPiece {
   id: string;
   title: string;
   url?: string;
+  image?: string; // product photo (from the page's og:image)
   savedAt: string; // ISO date
   garment: GarmentInput;
   report: FitReport; // snapshot when saved
