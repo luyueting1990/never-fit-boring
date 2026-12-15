@@ -125,3 +125,39 @@ test("shopify json url", () => {
   assert.equal(shopifyJsonUrl(new URL("https://shop.example.com/products/silk-top?variant=1")), "https://shop.example.com/products/silk-top.json");
   assert.equal(shopifyJsonUrl(new URL("https://www.etsy.com/listing/123/blouse")), null);
 });
+
+import { extractModel, splitModelText } from "../src/lib/extract";
+
+test("model details: trio, height, size; not mistaken for garment chest", () => {
+  const e = extractFromText(`Oversized linen shirt, 100% linen.
+    Model is 5'9" with a 32-24-35 figure and is wearing size S.`);
+  assert.equal(e.girth.chest, undefined);
+  assert.equal(e.model?.height, 69);
+  assert.equal(e.model?.bust, 32);
+  assert.equal(e.model?.waist, 24);
+  assert.equal(e.model?.hips, 35);
+  assert.equal(e.model?.size, "S");
+});
+
+test("model details in cm, separate labels; garment measurements still read", () => {
+  const e = extractFromText("Pit to pit 50 cm, length 65 cm. Our model is 175 cm tall, bust 84 cm, waist 64 cm, hips 92 cm. She wears a size M.");
+  assert.deepEqual(e.girth.chest, { value: 50, kind: "flat" });
+  assert.equal(e.linear.length, 65);
+  assert.ok(Math.abs(e.model!.height! - 68.9) < 0.1);
+  assert.ok(Math.abs(e.model!.bust! - 33.07) < 0.01);
+  assert.equal(e.model?.size, "M");
+  assert.equal(splitModelText("plain cotton top. no stretch").model, "");
+  assert.equal(extractModel(""), undefined);
+});
+
+test("fit report compares with model when garment measurements are missing", () => {
+  const e = extractFromText(`Silk slip dress. Model is 5'7", 32-25-35, wearing XS.`);
+  const g = normalizeGarment({ category: "dress", stretch: "none", unit: "in", girth: e.girth, linear: e.linear, model: e.model });
+  const r = fitReport(g, profile);
+  assert.equal(r.verdict, "not-enough-info");
+  assert.ok(r.headline.includes("compares you with the model"));
+  const bust = r.model!.comparisons.find((c) => c.zone === "bust")!;
+  assert.equal(bust.diff, 2);
+  assert.ok(bust.note.includes("snugger"));
+  assert.ok(r.model!.summary.includes("XS"));
+});

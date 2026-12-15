@@ -43,7 +43,17 @@ export interface GirthInput {
   kind: GirthKind;
 }
 
+/** The model wearing the piece in the listing photos (all inches). */
+export interface ModelInfo {
+  height?: number;
+  bust?: number;
+  waist?: number;
+  hips?: number;
+  size?: string;
+}
+
 export interface GarmentInput {
+  model?: ModelInfo;
   category: Category;
   stretch: Stretch;
   unit: Unit;
@@ -54,6 +64,7 @@ export interface GarmentInput {
 
 /** Normalized garment: inches, girths as circumference. */
 export interface Garment {
+  model?: ModelInfo;
   category: Category;
   stretch: Stretch;
   material?: string;
@@ -74,7 +85,7 @@ export function normalizeGarment(g: GarmentInput): Garment {
     const v = g.linear[f];
     if (v !== undefined && Number.isFinite(v) && v > 0) linear[f] = toInches(v, g.unit);
   }
-  return { category: g.category, stretch: g.stretch, material: g.material, girth, linear };
+  return { category: g.category, stretch: g.stretch, material: g.material, girth, linear, model: g.model };
 }
 
 // ---------- Profile ----------

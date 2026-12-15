@@ -180,7 +180,9 @@ export default function FittingRoom() {
 
   const u = profile.unit;
   const hasBody = !!(profile.bust || profile.waist || profile.hips);
-  const v = VERDICT[report.verdict];
+  const modelOnly = report.verdict === "not-enough-info" && !!report.model?.comparisons.length;
+  const v = modelOnly ? { title: "Compared with the model.", tone: "text-accent" } : VERDICT[report.verdict];
+  const anyEase = report.zones.some((z) => z.ease !== undefined);
   const ease = (x: number) => `${x >= 0 ? "+" : "−"}${round(Math.abs(fromInches(x, u)))}${u === "in" ? "″" : " cm"}`;
   const bodyLine = [profile.bust, profile.waist, profile.hips].filter(Boolean).join(" · ");
 
@@ -288,6 +290,23 @@ export default function FittingRoom() {
             {report.preferenceNote ? `${report.preferenceNote} ` : ""}Confidence: {report.confidence}.
           </p>
 
+          {report.model && (
+            <div className="mt-8 border-y border-line py-5">
+              <div className="eyebrow">You vs the model{report.model.size ? ` · wearing ${report.model.size}` : ""}</div>
+              <p className="mt-2 text-[15px]">{report.model.summary}</p>
+              {report.model.comparisons.length > 0 && (
+                <ul className="mt-3 space-y-1 text-[14px] text-soft">
+                  {report.model.comparisons.map((c) => (
+                    <li key={c.zone}>
+                      <span className="capitalize text-fg">{c.zone}</span>: you {fmt(c.you, u)}, model {fmt(c.model, u)} — {c.note}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          )}
+
+          {(anyEase || !report.model) && (
           <div className="mt-8 grid grid-cols-3 border-y border-line">
             {report.zones.map((z, i) => (
               <div key={z.zone} className={`py-5 ${i === 0 ? "pr-4" : "border-l border-line px-4"}`}>
@@ -304,6 +323,7 @@ export default function FittingRoom() {
               </div>
             ))}
           </div>
+          )}
 
           {report.favorite.length > 0 && (
             <div className="mt-6">

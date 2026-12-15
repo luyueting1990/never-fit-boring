@@ -105,10 +105,13 @@ function renderReport() {
   const ease = (x: number) => `${x >= 0 ? "+" : "−"}${Math.round(Math.abs(u === "cm" ? x * 2.54 : x) * 10) / 10}${u === "in" ? "″" : " cm"}`;
   $("report").innerHTML = `
     <div class="verdict v-${r.verdict}">
-      <div class="headline">${T[r.verdict]}</div>
+      <div class="headline">${r.verdict === "not-enough-info" && r.model?.comparisons.length ? "Compared with the model." : T[r.verdict]}</div>
       <div class="sub">${esc(r.headline)}</div>
       <div class="small muted">${r.preferenceNote ? esc(r.preferenceNote) + " " : ""}Confidence: ${r.confidence}.</div>
     </div>
+    ${r.model ? `<h3>You vs the model${r.model.size ? " · wearing " + esc(r.model.size) : ""}</h3>
+      <div class="sub">${esc(r.model.summary)}</div>
+      <ul>${r.model.comparisons.map((c) => `<li><b>${c.zone}</b>: you ${fmt(c.you, u)}, model ${fmt(c.model, u)} — ${esc(c.note)}</li>`).join("")}</ul>` : ""}
     <div class="zones">${r.zones.map((z) => `
       <div class="zone"><div class="z">${z.zone}</div>
         <div class="n">${z.ease === undefined ? "—" : ease(z.ease)}</div>
@@ -141,6 +144,7 @@ async function readPage() {
       material: e.material,
       girth: e.girth,
       linear: e.linear,
+      model: e.model,
     };
     $("page-title").textContent = title;
     status.innerHTML = e.found.length

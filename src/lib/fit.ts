@@ -53,7 +53,16 @@ export interface FavoriteComparison {
   note: string;
 }
 
+export interface ModelComparison {
+  zone: "bust" | "waist" | "hips" | "height";
+  you: number;
+  model: number;
+  diff: number; // you - model, inches
+  note: string;
+}
+
 export interface FitReport {
+  model?: { size?: string; comparisons: ModelComparison[]; summary: string };
   verdict: Verdict;
   headline: string;
   confidence: Confidence;
@@ -134,6 +143,46 @@ function compareFavorite(g: Garment, p: Profile): FavoriteComparison[] {
   return out;
 }
 
+function listWords(w: string[]): string {
+  return w.length <= 1 ? w.join("") : `${w.slice(0, -1).join(", ")} and ${w[w.length - 1]}`;
+}
+
+export function compareToModel(g: Garment, p: Profile): FitReport["model"] {
+  const m = g.model;
+  if (!m) return undefined;
+  const pairs: [ModelComparison["zone"], number | undefined, number | undefined][] = [
+    ["bust", p.body.chest, m.bust],
+    ["waist", p.body.waist, m.waist],
+    ["hips", p.body.hips, m.hips],
+    ["height", p.height, m.height],
+  ];
+  const comparisons: ModelComparison[] = [];
+  for (const [zone, you, model] of pairs) {
+    if (you === undefined || model === undefined) continue;
+    const diff = you - model;
+    const a = round(Math.abs(diff));
+    let note: string;
+    if (zone === "height") {
+      note = Math.abs(diff) <= 1 ? "about the model's height — length should fall where it does in the photos"
+        : diff > 0 ? `${a} in taller than the model — it will sit higher / look shorter on you`
+          : `${a} in shorter than the model — it will fall lower / look longer on you`;
+    } else {
+      note = Math.abs(diff) <= 1 ? "about the same as the model — expect the fit in the photos"
+        : diff > 0 ? `${a} in bigger than the model — about ${a} in snugger on you than in the photos`
+          : `${a} in smaller than the model — about ${a} in looser on you than in the photos`;
+    }
+    comparisons.push({ zone, you, model, diff, note });
+  }
+  if (!comparisons.length && !m.size) return undefined;
+  const tight = comparisons.filter((c) => c.zone !== "height" && c.diff > 1);
+  const summary = !comparisons.length
+    ? `The model wears ${m.size}. Add your measurements to compare.`
+    : tight.length
+      ? `Compared with the model${m.size ? ` (wearing ${m.size})` : ""}, it will fit you snugger at the ${listWords(tight.map((c) => c.zone))}. Check how loose it looks on the model in the photos.`
+      : `Compared with the model${m.size ? ` (wearing ${m.size})` : ""}, it should fit you the same or looser than in the photos.`;
+  return { size: m.size, comparisons, summary };
+}
+
 export function fitReport(g: Garment, p: Profile): FitReport {
   const { critical, secondary } = ZONES_BY_CATEGORY[g.category];
   const zones = [
@@ -209,5 +258,11 @@ export function fitReport(g: Garment, p: Profile): FitReport {
     confidence = "medium"; // shoulders remain unknown for tops
   }
 
-  return { verdict, headline, confidence, zones, favorite: fav, preferenceNote, unknowns };
+  const model = compareToModel(g, p);
+  if (verdict === "not-enough-info" && model?.comparisons.length) {
+    headline = "No garment measurements, so this compares you with the model in the photos.";
+  }
+  if (model) unknowns.push("The model comparison is only as good as how the piece looks on the model — snug or loose — in the photos.");
+
+  return { verdict, headline, confidence, zones, favorite: fav, preferenceNote, unknowns, model };
 }

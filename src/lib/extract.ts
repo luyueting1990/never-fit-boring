@@ -4,7 +4,7 @@
 // Every result is a suggestion — the shopper confirms before it's used.
 // An LLM extractor can replace this later; it must return the same shape.
 
-import { GarmentInput, GirthField, LinearField, Stretch, Unit } from "./measure";
+import { GarmentInput, GirthField, LinearField, ModelInfo, Stretch, Unit } from "./measure";
 
 export interface Extracted {
   unit?: Unit;
@@ -12,7 +12,49 @@ export interface Extracted {
   linear: Partial<Record<LinearField, number>>;
   stretch?: Stretch;
   material?: string;
+  model?: ModelInfo; // inches
   found: string[]; // human-readable list of what was matched
+}
+
+const SIZE = String.raw`(xxs|xs|s|m|l|xl|xxl|2xl|3xl|\d{1,2}|one size|os)`;
+
+/** Sentences describing the model in the photos ("Model is 5'9\", 32-24-35, wearing size S"). */
+export function splitModelText(t: string): { model: string; rest: string } {
+  const parts = t.split(/\n|(?<=[a-z"')])\.\s+|;\s+/);
+  const isModel = (x: string) => /\bmodels?\b|\bmodel's\b|\b(?:she|he|they)(?:'s| is| are)\b[^.]{0,40}\b(?:wearing|tall|\d'\s*\d)|\b(?:she|he|they)\s+wears?\b|\bwear(?:s|ing) (?:a |an )?size\b/.test(x);
+  const model = parts.filter(isModel);
+  return { model: model.join(". "), rest: parts.filter((x) => !isModel(x)).join("\n") };
+}
+
+export function extractModel(m: string): ModelInfo | undefined {
+  if (!m.trim()) return undefined;
+  const out: ModelInfo = {};
+  const cmText = /\d\s*cm\b/.test(m);
+  const toIn = (v: number, girth: boolean) => (cmText || (girth && v > 60) ? v / 2.54 : v);
+
+  const h1 = m.match(/(\d)\s*(?:'|ft|feet|foot)\s*(\d{1,2}(?:\.\d)?)?\s*(?:"|in(?:ches)?\b)?/);
+  const h2 = m.match(/(1[4-9]\d)\s*cm/);
+  const h3 = m.match(/\b(1\.[4-9]\d?)\s*m\b/);
+  if (h1 && Number(h1[1]) >= 4 && Number(h1[1]) <= 7) out.height = Number(h1[1]) * 12 + Number(h1[2] ?? 0);
+  else if (h2) out.height = Number(h2[1]) / 2.54;
+  else if (h3) out.height = (Number(h3[1]) * 100) / 2.54;
+
+  const trio = m.match(/\b(\d{2,3}(?:\.\d)?)\s*[-–\/x]\s*(\d{2,3}(?:\.\d)?)\s*[-–\/x]\s*(\d{2,3}(?:\.\d)?)\b/);
+  if (trio) {
+    out.bust = toIn(Number(trio[1]), true);
+    out.waist = toIn(Number(trio[2]), true);
+    out.hips = toIn(Number(trio[3]), true);
+  }
+  const one = (re: RegExp) => { const x = m.match(re); return x ? toIn(Number(x[1]), true) : undefined; };
+  out.bust ??= one(/\b(?:bust|chest)\b\s*(?:is|of|:)?\s*(\d{2,3}(?:\.\d)?)/);
+  out.waist ??= one(/\bwaist\b\s*(?:is|of|:)?\s*(\d{2,3}(?:\.\d)?)/);
+  out.hips ??= one(/\bhips?\b\s*(?:is|are|of|:)?\s*(\d{2,3}(?:\.\d)?)/);
+
+  const size = m.match(new RegExp(String.raw`wear(?:s|ing)\s+(?:a\s+|an\s+)?(?:size\s+)?(?:us\s+|uk\s+|eu\s+)?${SIZE}\b`)) ??
+    m.match(new RegExp(String.raw`\bsize\s+${SIZE}\b`));
+  if (size) out.size = size[1].toUpperCase();
+
+  return Object.keys(out).length ? out : undefined;
 }
 
 const NUM = String.raw`(\d+(?:\.\d+)?|\d+\s*\d\/\d|\d\/\d)`;
@@ -40,8 +82,20 @@ const RULES: Rule[] = [
 ];
 
 export function extractFromText(text: string): Extracted {
-  const t = text.toLowerCase().replace(/[“”″]/g, '"').replace(/[’′]/g, "'");
-  const out: Extracted = { girth: {}, linear: {}, found: [] };
+  const all = text.toLowerCase().replace(/[“”″]/g, '"').replace(/[’′]/g, "'");
+  // Model details are read separately so "model's bust 32" isn't taken as the garment's chest.
+  const split = splitModelText(all);
+  const t = split.rest;
+  const out: Extracted = { girth: {}, linear: {}, found: [], model: extractModel(split.model) };
+  if (out.model) {
+    const r = (v?: number) => (v === undefined ? "?" : String(Math.round(v * 10) / 10));
+    const bits = [
+      out.model.height !== undefined ? `${Math.floor(out.model.height / 12)}'${Math.round(out.model.height % 12)}"` : null,
+      out.model.bust || out.model.waist || out.model.hips ? `${r(out.model.bust)}-${r(out.model.waist)}-${r(out.model.hips)} in` : null,
+      out.model.size ? `wearing ${out.model.size}` : null,
+    ].filter(Boolean);
+    out.found.push(`model: ${bits.join(", ")}`);
+  }
 
   // Unit: explicit cm wins if it appears more than inches.
   const cm = (t.match(/\d\s*cm\b/g) || []).length;
@@ -102,6 +156,7 @@ export function applyExtracted(g: GarmentInput, e: Extracted): GarmentInput {
     unit: e.unit ?? g.unit,
     stretch: e.stretch ?? g.stretch,
     material: e.material ?? g.material,
+    model: e.model,
     girth: { ...g.girth, ...e.girth },
     linear: { ...g.linear, ...e.linear },
   };
