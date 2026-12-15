@@ -6,7 +6,7 @@ import {
   ProfileInput, Stretch, Unit, fmt, normalizeGarment, normalizeProfile,
 } from "../../src/lib/measure";
 import { fitReport } from "../../src/lib/fit";
-import { extractFromText } from "../../src/lib/extract";
+import { extractFromText, guessCategory } from "../../src/lib/extract";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -115,7 +115,7 @@ function renderReport() {
     ${r.model ? `<h3>You vs the model${r.model.size ? " · wearing " + esc(r.model.size) : ""}</h3>
       <div class="sub">${esc(r.model.summary)}</div>
       <ul>${r.model.comparisons.map((c) => `<li><b>${c.zone}</b>: you ${fmt(c.you, u)}, model ${fmt(c.model, u)} — ${esc(c.note)}</li>`).join("")}</ul>` : ""}
-    <div class="zones">${r.zones.map((z) => `
+    <div class="zones" ${r.zones.some((z) => z.ease !== undefined) || !(r.chart || r.model) ? "" : "hidden"}>${r.zones.map((z) => `
       <div class="zone"><div class="z">${z.zone}</div>
         <div class="n">${z.ease === undefined ? "—" : ease(z.ease)}</div>
         <div class="b ${z.band ? "b-" + z.band : ""}">${z.band ? W[z.band] : "not listed"}</div>
@@ -147,6 +147,8 @@ async function readPage() {
     });
     const { text, selected, title } = res.result as { text: string; selected: boolean; title: string };
     const e = extractFromText(text);
+    const guessed = guessCategory(`${title}\n${text.slice(0, 400)}`);
+    if (guessed) garment.category = guessed;
     garment = {
       category: garment.category,
       stretch: e.stretch ?? "none",
@@ -164,13 +166,35 @@ async function readPage() {
       : "No measurements found. Highlight the measurements on the page and click Re-read, or type them below.";
     renderGarment();
     renderReport();
+    $("report").hidden = false;
   } catch {
-    status.innerHTML = "Can't read this tab yet. Click the <b>Never Fit Boring</b> icon in the toolbar while on the listing.";
+    $("report").hidden = true;
+    $("page-title").textContent = "";
+    if (!(await hasSiteAccess())) {
+      status.innerHTML = "To check fit on shop pages, allow the plugin to read the page you're looking at.";
+      $("allow").hidden = false;
+    } else {
+      status.textContent = "Can't read this page (Chrome's own pages and the Web Store are off-limits). Open a clothing item.";
+    }
   }
 }
 
+const SITES = { origins: ["https://*/*", "http://*/*"] };
+const hasSiteAccess = () => chrome.permissions.contains(SITES);
+
+$("allow").onclick = async () => {
+  // Must run straight from the click so Chrome shows its permission prompt.
+  const ok = await chrome.permissions.request(SITES);
+  if (ok) { $("allow").hidden = true; readPage(); }
+};
+
+// With access granted, follow the shopper: re-read when they switch tabs or a page finishes loading.
+chrome.tabs.onActivated.addListener(async () => { if (await hasSiteAccess()) readPage(); });
+chrome.tabs.onUpdated.addListener(async (_id, info, tab) => {
+  if (info.status === "complete" && tab.active && (await hasSiteAccess())) readPage();
+});
+
 chrome.runtime.onMessage.addListener((m) => { if (m?.type === "nfb:tab") readPage(); });
-chrome.tabs.onActivated.addListener(() => { $("status").textContent = "Switched tabs. Click the toolbar icon on the listing to read it."; });
 
 $("reread").onclick = readPage;
 
