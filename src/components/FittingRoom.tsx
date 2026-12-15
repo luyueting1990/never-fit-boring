@@ -380,9 +380,17 @@ export default function FittingRoom() {
         </div>
       </header>
 
-      <main className="mx-auto flex w-full max-w-[1184px] flex-wrap gap-14 px-6 py-12 sm:px-12">
+      <main className="mx-auto flex w-full max-w-[600px] flex-col gap-10 px-6 py-12">
         {/* ---------- Left: you + the piece ---------- */}
-        <section className="min-w-0 flex-[1_1_380px]">
+        <section className="min-w-0">
+          {(
+            <div className="mb-10">
+              <h1 className="font-display text-[44px] font-normal leading-[1.05] tracking-[-0.01em]">Will it fit you?</h1>
+              <p className="mt-3 text-[16px] text-soft">
+                Found a piece you want to buy? Copy its web link (from Etsy, eBay, a shop…) and paste it below.
+              </p>
+            </div>
+          )}
           <details open={profileOpen} onToggle={(e) => setProfileOpen(e.currentTarget.open)} className="border-y border-line py-4">
             <summary className="flex cursor-pointer list-none items-center justify-between">
               <span className="eyebrow">Your measurements</span>
@@ -452,7 +460,7 @@ export default function FittingRoom() {
           </details>
 
           {saved.length > 0 && (
-            <details className="border-b border-line py-4" open>
+            <details className="border-b border-line py-4">
               <summary className="flex cursor-pointer list-none items-center justify-between">
                 <span className="eyebrow">Saved pieces</span>
                 <span className="text-[13px] text-soft">{saved.length} saved · {saved.filter((p) => p.fitsMe).length} fit me</span>
@@ -519,11 +527,11 @@ export default function FittingRoom() {
           )}
 
           {showPiece && (
-            <div className="mt-6 border-t border-line pt-5">
-              <div className="flex flex-wrap items-baseline justify-between gap-3">
-                <span className="eyebrow">Measurements{found?.length ? " found" : ""}</span>
-                <span className="text-[12px] text-muted">Check them — edit any number</span>
-              </div>
+            <details className="mt-6 border-t border-line pt-4" open={!hasPiece}>
+              <summary className="cursor-pointer list-none text-[13px] text-muted hover:text-fg">
+                {hasPiece ? "Measurements we read — " : "Add measurements — "}
+                <span className="underline underline-offset-4">{hasPiece ? "check or edit" : "open"}</span>
+              </summary>
               <div className="mt-4 space-y-4">
                 {visibleGirth.map((f) => {
                   const m = garment.girth[f];
@@ -566,24 +574,15 @@ export default function FittingRoom() {
                   </label>
                 </div>
               </details>
-            </div>
+            </details>
           )}
         </section>
 
         {/* ---------- Right: your fit ---------- */}
-        <section className="min-w-0 flex-[1.2_1_440px] lg:sticky lg:top-8 lg:self-start">
-          {!showPiece ? (
-            <div>
-              <div className="eyebrow text-accent!">Your fit</div>
-              <h1 className="mt-3 font-display text-[54px] font-normal leading-[1.04] tracking-[-0.01em] text-muted">Check an item.</h1>
-              <p className="mt-3 max-w-md text-[16px] text-soft">
-                Found a piece you want to buy? Copy its web link (from Etsy, eBay, a shop…) and paste it on the left. You’ll see here if it fits you.
-              </p>
-            </div>
-          ) : (
-          <>
+        {showPiece && (
+        <section className="min-w-0 border-t border-line pt-10">
           <div className="eyebrow text-accent!">Your fit</div>
-          <h1 className={`mt-3 font-display text-[54px] font-normal leading-[1.04] tracking-[-0.01em] ${v.tone}`}>{v.title}</h1>
+          <h1 className={`mt-3 font-display text-[44px] font-normal leading-[1.05] tracking-[-0.01em] ${v.tone}`}>{v.title}</h1>
           <p className="mt-3 text-[17px] text-fg">{report.headline}</p>
           <p className="mt-1 text-[14px] text-soft">
             {report.preferenceNote ? `${report.preferenceNote} ` : ""}Confidence: {report.confidence}.
@@ -654,9 +653,8 @@ export default function FittingRoom() {
           <p className="mt-4 text-[12px] text-muted">
             Estimates from flat measurements. A try-on preview will show appearance, not physical fit.
           </p>
-          </>
-          )}
         </section>
+        )}
       </main>
     </div>
   );
