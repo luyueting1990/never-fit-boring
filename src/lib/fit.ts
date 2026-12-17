@@ -342,7 +342,10 @@ export function reportTitle(r: FitReport): { title: string; tone: Tone; sub?: st
       : has("edge") ? ["Close fit.", "warn"] : ["Should fit.", "accent"];
     const size = c.tag ? `Size ${c.tag}` : "This size";
     const best = c.best && c.row && c.best !== c.row.size ? ` · you're ${c.best} ${c.standard ? "on a standard chart" : "in their chart"}` : "";
-    return { title, tone, sub: `${size}${best}`, cells };
+    const vsUsual = r.usual && r.usual.steps !== 0
+      ? ` · ${Math.abs(r.usual.steps)} size${Math.abs(r.usual.steps) > 1 ? "s" : ""} ${r.usual.steps > 0 ? "bigger" : "smaller"} than you wear`
+      : "";
+    return { title, tone, sub: `${size}${vsUsual || best}`, cells };
   }
 
   if (r.model?.comparisons.length) {
@@ -359,7 +362,10 @@ export function reportTitle(r: FitReport): { title: string; tone: Tone; sub?: st
     const a = Math.abs(r.usual.steps);
     return { title: r.usual.title, tone: a === 0 ? "accent" : a === 1 ? "warn" : "alert", sub: `Size ${r.usual.item}`, cells: [] };
   }
-  if (r.chart?.tag) return { title: `Size ${r.chart.tag}.`, tone: "muted", sub: "Add your size or measurements at the top to compare.", cells: [] };
+  if (r.chart?.tag) {
+    const haveYou = (r.estimated?.length ?? 0) < 3 || !!r.usual;
+    return { title: `Size ${r.chart.tag}.`, tone: "muted", sub: haveYou ? "We couldn't match this size to a size chart." : "Add your size or measurements at the top to compare.", cells: [] };
+  }
   return { title: "No sizes found.", tone: "muted", sub: "Add measurements under Edit.", cells: [] };
 }
 

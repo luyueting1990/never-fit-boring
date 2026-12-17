@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { normalizeGarment, normalizeProfile, toInches } from "../src/lib/measure";
-import { fitReport, bandFor } from "../src/lib/fit";
+import { fitReport, bandFor, reportTitle } from "../src/lib/fit";
 import { extractFromText } from "../src/lib/extract";
 
 const profile = normalizeProfile({ unit: "in", bust: 34, waist: 27, hips: 37, height: 64, preference: "regular" });
@@ -275,4 +275,16 @@ test("size label only (eBay 'Size: S') → compare with a standard chart", () =>
   assert.equal(r.chart?.standard, true);
   assert.equal(r.chart?.best, "XS");
   assert.ok(r.unknowns.some((u) => u.includes("standard modern size chart")));
+});
+
+test("bare US number size (thredUP 'Size 16')", () => {
+  const t = parseTagSize("adrianna papell\nsize 16 cocktail dress");
+  assert.equal(t?.system, "US");
+  assert.equal(t?.letter, "XXL");
+  const g = normalizeGarment({ category: "dress", stretch: "none", unit: "in", girth: {}, linear: {}, tagSize: t });
+  const r = fitReport(g, normalizeProfile({ unit: "in", preference: "regular", bust: 32, waist: 24, usualSize: "XS" }));
+  const h = reportTitle(r);
+  assert.equal(h.title, "Likely loose.");
+  assert.ok(h.sub!.includes("5 sizes bigger than you wear"), h.sub);
+  assert.equal(parseTagSize("size 40")?.letter, undefined); // not a US size
 });

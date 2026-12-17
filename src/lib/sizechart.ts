@@ -101,8 +101,10 @@ export function parseTagSize(text: string): TagSize | undefined {
     const system = rawSys
       ? (rawSys.startsWith("it") ? "IT" : rawSys.startsWith("fr") ? "FR" : rawSys.toUpperCase()) as TagSize["system"]
       : undefined;
-    const letter = LETTERS.includes(value) ? value : system ? TO_LETTER[system]?.[value] : undefined;
-    return { raw: `${system ? system + " " : ""}${value}`, system, value, letter };
+    // A bare number like "Size 16" is a US size on US shops (0–16); other numbers stay unmatched.
+    const assumed = !system && /^\d+$/.test(value) && TO_LETTER.US[value] ? "US" : undefined;
+    const letter = LETTERS.includes(value) ? value : (system ?? assumed) ? TO_LETTER[(system ?? assumed)!]?.[value] : undefined;
+    return { raw: `${system ? system + " " : ""}${value}`, system: system ?? assumed, value, letter };
   }
   return undefined;
 }
